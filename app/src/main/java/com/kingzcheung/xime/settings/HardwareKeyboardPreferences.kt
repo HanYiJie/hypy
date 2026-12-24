@@ -17,7 +17,7 @@ data class HardwareKeyboardOptions(
     val associationInWindow: Boolean = true,
     /** 游戏直通：游戏类应用里不显示工具条，实体按键直接交给游戏。默认关。 */
     val gamePassthrough: Boolean = false,
-    /** 工具快捷键（Ctrl+. / Ctrl+回车 / Alt+V / Alt+H）。关掉后这些组合键交给应用。默认开。 */
+    /** 工具快捷键（Ctrl+. / Ctrl+回车 / Alt+V）。关掉后这些组合键交给应用。默认开。 */
     val toolShortcuts: Boolean = true,
     /** 锁定浮窗位置：工具条不能拖动，停在现在的位置（按钮照常能点）。默认关。 */
     val lockPosition: Boolean = false,
@@ -35,7 +35,6 @@ data class HardwareKeyboardOptions(
      */
     val toolbarEmoji: Boolean = com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.EMOJI.defaultOn,
     val toolbarClipboard: Boolean = com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.CLIPBOARD.defaultOn,
-    val toolbarVoice: Boolean = com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.VOICE.defaultOn,
     val toolbarHandwriting: Boolean = com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.HANDWRITING.defaultOn,
     /** 工具栏中英文标点切换按钮（Windows 同款 °，/ .,）：点按切换全半角标点。默认开（收起时折叠在 ⋯ 内）。 */
     val toolbarPunctuation: Boolean = true,
@@ -148,7 +147,6 @@ object HardwareKeyboardPreferences {
             // 浮条上放哪些工具按钮：键名、默认开关都在按钮表里（HardwareToolbarButtons.kt），和浮条同一张
             toolbarEmoji = toolbarButtonOn(p, com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.EMOJI),
             toolbarClipboard = toolbarButtonOn(p, com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.CLIPBOARD),
-            toolbarVoice = toolbarButtonOn(p, com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.VOICE),
             toolbarHandwriting = toolbarButtonOn(p, com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.HANDWRITING),
             toolbarPunctuation = p.getBoolean(PREFIX + "toolbar_punctuation", true),
             toolbarSettings = toolbarButtonOn(p, com.kingzcheung.xime.ui.keyboard.HardwareToolbarButton.SETTINGS),

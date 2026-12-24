@@ -85,7 +85,7 @@ private fun exportPreparationLog(context: Context) {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "CyIME 准备词库日志 - ${file.name}")
+            putExtra(Intent.EXTRA_SUBJECT, "HyPy 准备词库日志 - ${file.name}")
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             clipData = android.content.ClipData.newRawUri(null, uri)
@@ -98,11 +98,11 @@ private fun exportPreparationLog(context: Context) {
 }
 
 /**
- * 超时提示里的「重新开始准备」：关掉 CyIME 再打开，和从最近任务里划掉重开一样。
+ * 超时提示里的「重新开始准备」：关掉 HyPy 再打开，和从最近任务里划掉重开一样。
  * 原生编译卡住时没法在进程里打断，只有重开进程；librime 按校验和判断，已经编完的词库一般不重编。
  */
 private fun restartForPreparation(context: Context) {
-    com.kingzcheung.xime.util.FileLogger.w("SetupWizard", "User restarted CyIME after preparation stalled")
+    com.kingzcheung.xime.util.FileLogger.w("SetupWizard", "User restarted HyPy after preparation stalled")
     com.kingzcheung.xime.util.FileLogger.flushNow()
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
         ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) ?: return
@@ -113,12 +113,12 @@ private fun restartForPreparation(context: Context) {
 
 /**
  * vivo（OriginOS / Funtouch，含 iQOO）上 [InputMethodManager.showInputMethodPicker] 弹出的
- * 「选择输入法」框可能一个输入法都不列，只剩「取消」（OriginOS 6 用户反馈，CyIME 已启用）。
+ * 「选择输入法」框可能一个输入法都不列，只剩「取消」（OriginOS 6 用户反馈，HyPy 已启用）。
  * 这类系统上第 3 步改为先去系统输入法设置里选默认输入法，返回 null 表示系统选择框可用、保持原样。
  */
 internal fun imePickerFallbackHint(vendor: DeviceVendor): String? {
     return if (vendor == DeviceVendor.VIVO) "vivo / iQOO(OriginOS)的输入法选择框可能是空的。请点下面按钮打开系统输入法设置，" +
-        "在「默认输入法」(或「当前输入法」)里选 CyIME；如果打开的页面里没有，就进" +
+        "在「默认输入法」(或「当前输入法」)里选 HyPy；如果打开的页面里没有，就进" +
         "「设置 → 系统管理(或更多设置)→ 语言与输入法 → 默认输入法」，也可以在设置顶部搜索「默认输入法」。"
     else null
 }
@@ -302,10 +302,10 @@ internal fun SetupWizardContent(
             .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("按顺序完成下面三项，即可开始输入。", style = MaterialTheme.typography.bodyLarge)
-            SetupCard(1, "启用 CyIME", status.imeEnabled,
+            SetupCard(1, "启用 HyPy", status.imeEnabled,
                 if (status.imeEnabled) "已启用" else "待启用") {
                 if (!status.imeEnabled) {
-                    Text("在系统输入法列表中打开 CyIME，返回后会自动检查。")
+                    Text("在系统输入法列表中打开 HyPy，返回后会自动检查。")
                     Button(onClick = onEnable) { Text("去系统设置启用") }
                 }
             }
@@ -340,20 +340,21 @@ internal fun SetupWizardContent(
                     else -> Text(status.schemas.joinToString(" · "))
                 }
                 // 老人包不出下一页（按设备推荐配置）。
-                if (!com.kingzcheung.xime.BuildConfig.ELDER) Text("用全拼、双拼还是五笔，26 键、14 键还是九键，完成后下一页会问你。",
+                if (!com.kingzcheung.xime.BuildConfig.ELDER) Text(
+                    "用全拼、双拼还是五笔，26 键、九键还是 14 键，完成后下一页会问你。",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = onSchemas, enabled = !status.preparing) { Text("选择其他方案(可选)") }
             }
-            SetupCard(3, "切换到 CyIME", status.imeEnabled && status.imeSelected,
+            SetupCard(3, "切换到 HyPy", status.imeEnabled && status.imeSelected,
                 if (status.imeEnabled && status.imeSelected) "已切换" else "待切换") {
                 if (!status.imeEnabled || !status.imeSelected) {
                     val canSwitch = status.imeEnabled && status.ready
                     if (pickerFallbackHint == null) {
-                        Text("启用并准备完成后，在输入法选择器中选中 CyIME。")
-                        Button(onClick = onSwitch, enabled = canSwitch) { Text("选择 CyIME") }
+                        Text("启用并准备完成后，在输入法选择器中选中 HyPy。")
+                        Button(onClick = onSwitch, enabled = canSwitch) { Text("选择 HyPy") }
                     } else {
                         Text(pickerFallbackHint)
-                        Button(onClick = onOpenImeSettings, enabled = canSwitch) { Text("去系统设置选择 CyIME") }
+                        Button(onClick = onOpenImeSettings, enabled = canSwitch) { Text("去系统设置选择 HyPy") }
                         TextButton(onClick = onSwitch, enabled = canSwitch) { Text("仍用输入法选择框") }
                     }
                 }
@@ -368,7 +369,7 @@ internal fun SetupWizardContent(
                 Text(if (status.complete) "开始使用" else "完成三项后即可开始使用")
             }
             if (showSkipDetection) {
-                Text("部分设备无法读取启用状态。若已在系统设置中启用 CyIME 且可正常输入，可跳过此步骤。",
+                Text("部分设备无法读取启用状态。若已在系统设置中启用 HyPy 且可正常输入，可跳过此步骤。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = onSkipDetection, modifier = Modifier.fillMaxWidth()) { Text("跳过检测并开始使用") }
             }

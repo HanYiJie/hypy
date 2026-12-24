@@ -1,7 +1,10 @@
 package com.kingzcheung.xime.model
 
 import android.content.Context
-import com.kingzcheung.xime.speech.SpeechModelCatalog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -10,10 +13,8 @@ import org.json.JSONObject
 /** Offline edition: install on IO, then activate a usable local configuration once.
  * User changes/deletions after setup are preserved, including on subsequent upgrades. */
 object BundledModelInstaller {
-    // 离线翻译两个方向（11-23 他要完整版装上就能离线翻译）：只进完整发布包，老人包、朋友包按打包器清单不带。
-    val modelIds = setOf("ochwpro",
-        SpeechModelCatalog.PARAFORMER, SpeechModelCatalog.SENSEVOICE, BuiltinModelCatalog.SPEAKER_MODEL,
-        "translate-zh-en", "translate-en-zh")
+    /** 纯离线随包模型：仅中文手写（外语/日语改语言包导入）。 */
+    val modelIds = setOf("ochwpro")
     /** Model ids packed into this offline edition (empty when the manifest is missing). */
     fun bundledIds(context: Context): Set<String> = runCatching {
         val manifest = context.assets.open("bundled-models/manifest.json").bufferedReader().use { JSONArray(it.readText()) }
@@ -83,7 +84,7 @@ object BundledModelInstaller {
             "内置模型清单与应用不匹配"
         }
         for (entry in entries.sortedBy { when (it.getString("id")) {
-            "ochwpro" -> 0; SpeechModelCatalog.PARAFORMER -> 1; else -> 2
+            "ochwpro" -> 0; else -> 1
         } }) {
             val id = entry.getString("id")
             val version = entry.getString("version")
@@ -101,4 +102,12 @@ object BundledModelInstaller {
             check(prefs.edit().putInt("edition_profile", 2).commit())
         }
     }
+
+    /** 开语言时补装随包词表（不联网）。 */
+    fun installPending(context: Context) {
+        val app = context.applicationContext
+        scope.launch { runCatching { install(app) } }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }

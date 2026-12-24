@@ -20,23 +20,29 @@ class ToolbarBlanksTest {
     }
 
     @Test fun onlyOneUnplacedBlankIsOffered() {
-        val pool = listOf("emoji", "voice") + ToolbarBlanks.ALL_IDS
+        val pool = listOf("emoji", "clipboard") + ToolbarBlanks.ALL_IDS
         // 什么都没放：只列 blank1
-        assertEquals(listOf("emoji", "voice", "blank1"), ToolbarBlanks.keepOneFree(pool, emptyList()))
+        assertEquals(listOf("emoji", "clipboard", "blank1"), ToolbarBlanks.keepOneFree(pool, emptyList()))
         // 放了 blank1、blank2：这两个照列，再多列一个 blank3
-        assertEquals(listOf("emoji", "voice", "blank1", "blank2", "blank3"),
+        assertEquals(listOf("emoji", "clipboard", "blank1", "blank2", "blank3"),
             ToolbarBlanks.keepOneFree(pool, listOf("emoji", "blank1", "blank2")))
         assertNull(ToolbarBlanks.nextFree(ToolbarBlanks.ALL_IDS))
     }
 
     /** 一个按钮靠右：前面放空位；几个空位是不同的 id，存取都不会被去重合并。 */
     @Test fun blanksSurviveSavingTheToolbar() {
-        val toolbar = listOf("blank1", "blank2", "blank3", "blank4", "blank5", "voice")
+        val toolbar = listOf("blank1", "blank2", "blank3", "blank4", "blank5", "clipboard")
         val layout = QuickActionLayout.normalize(toolbar, listOf("settings"))
         assertEquals(toolbar, layout.toolbar)
         assertEquals(toolbar, ToolbarButton.normalizeIds(toolbar))
-        val order = layout.editorOrder(ToolbarBlanks.keepOneFree(listOf("voice", "settings", "emoji") + ToolbarBlanks.ALL_IDS, toolbar))
+        val order = layout.editorOrder(ToolbarBlanks.keepOneFree(listOf("clipboard", "settings", "emoji") + ToolbarBlanks.ALL_IDS, toolbar))
         assertEquals(toolbar + listOf("#menu", "settings", "#unused", "emoji", "blank6"), order)
         assertEquals(layout, QuickActionLayout.fromEditorOrder(order))
+    }
+
+    @Test fun removedVoiceIdIsStrippedOnNormalize() {
+        val layout = QuickActionLayout.normalize(listOf("blank1", "voice", "clipboard"), listOf("settings", "ocr"))
+        assertEquals(listOf("blank1", "clipboard"), layout.toolbar)
+        assertEquals(listOf("settings"), layout.menu)
     }
 }

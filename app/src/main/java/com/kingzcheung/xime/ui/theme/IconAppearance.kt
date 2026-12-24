@@ -94,7 +94,6 @@ object IconAppearance {
     fun onKeyboardThemeChanged(context: Context, themeId: String) {
         reload(context)
         // 字幕图标先换：三星换主图标入口时可能直接结束本应用进程，排在后面的更新会丢。
-        runCatching { com.kingzcheung.xime.ui.caption.CaptionLauncherIcon.refresh(context, themeId) }
         if (followTheme) runCatching { LauncherIcons.apply(context, effective, themeId = themeId) }
     }
 }

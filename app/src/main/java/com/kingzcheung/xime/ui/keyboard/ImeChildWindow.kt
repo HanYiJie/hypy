@@ -110,7 +110,7 @@ private class ImeChildWindowView(private val host: View) : AbstractComposeView(h
         width = WindowManager.LayoutParams.WRAP_CONTENT
         height = WindowManager.LayoutParams.WRAP_CONTENT
         format = PixelFormat.TRANSLUCENT
-        title = "CyIME preedit"
+        title = "HyPy preedit"
     }
     private var content: @Composable () -> Unit by mutableStateOf({})
     private var positionProvider: PopupPositionProvider? = null

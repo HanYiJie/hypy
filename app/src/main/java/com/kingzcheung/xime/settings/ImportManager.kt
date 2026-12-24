@@ -37,6 +37,9 @@ object ImportManager {
         /** 插件（.xipk）安装结果。[startedDisabled]：从别的应用分享进来，装好先关着，要用户到插件页打开（#1036）。 */
         data class Plugin(val pluginInfo: PluginInfo?, val startedDisabled: Boolean = false) : ImportResult()
 
+        /** 离线语言包（cyime-lang/1）。 */
+        data class LangPack(val packId: String, val message: String) : ImportResult()
+
         data class Failed(val reason: String) : ImportResult()
         data class Unsupported(val fileName: String) : ImportResult()
     }
@@ -79,6 +82,11 @@ object ImportManager {
                     ImportResult.Plugin(r.pluginInfo, startedDisabled = fromOtherApp)
                 }
                 is InstallerManager.InstallResult.Failure -> ImportResult.Failed(r.reason)
+            }
+        } else if (name.endsWith(".zip", ignoreCase = true) && isLangPackZip(context, uri, name)) {
+            when (val r = LangPack.import(context, uri)) {
+                is LangPack.Result.Ok -> ImportResult.LangPack(r.packId, r.message)
+                is LangPack.Result.Err -> ImportResult.Failed(r.reason)
             }
         } else {
             if (name.isBlank() || name == "." || name == ".." || '/' in name || '\\' in name)
@@ -143,6 +151,30 @@ object ImportManager {
     /** 压缩包名去掉扩展名，作为方案包的显示名。 */
     internal fun archiveTitle(name: String): String =
         Regex("""\.(zip|tar\.gz|tgz)$""", RegexOption.IGNORE_CASE).replace(name, "").ifBlank { name }
+
+    /** 文件名像语言包，或 zip 根目录有 cyime-lang manifest。 */
+    private fun isLangPackZip(context: Context, uri: Uri, name: String): Boolean {
+        if (LangPack.looksLikeLangPack(name)) return true
+        return runCatching {
+            val stream = when (uri.scheme) {
+                "file" -> java.io.FileInputStream(requireNotNull(uri.path))
+                else -> context.contentResolver.openInputStream(uri)
+            } ?: return false
+            stream.use { input ->
+                java.util.zip.ZipInputStream(input).use { zip ->
+                    while (true) {
+                        val e = zip.nextEntry ?: break
+                        val n = e.name.trimStart('/').lowercase()
+                        if (n == "manifest.yaml" || n.endsWith("/manifest.yaml")) {
+                            val text = zip.readBytes().toString(Charsets.UTF_8)
+                            return text.contains("cyime-lang/")
+                        }
+                    }
+                }
+            }
+            false
+        }.getOrDefault(false)
+    }
 
     private fun queryDisplayName(context: Context, uri: Uri): String? {
         if (uri.scheme == "file") return uri.path?.let { java.io.File(it).name }

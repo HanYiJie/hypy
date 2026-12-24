@@ -38,24 +38,10 @@ internal object PortableBackupIO {
             preferences.getBoolean(KeyboardInputPreferences.MIXED_INPUT_KEY, false),
             preferences.getBoolean("neighbor_correction", true),
         )
-        val cells = mutableListOf<PortableBackup.Cell>()
+        val cells = emptyList<PortableBackup.Cell>()
         val phrases = mutableListOf<PortableBackup.Phrase>()
         var skipped = 0
         if (includePersonal) {
-            val store = CellDictionaryManager.store(context)
-            val state = store.read()
-            var size = 0L
-            for (pack in state.installed) {
-                if (pack.id.startsWith("builtin_") || pack.count == 0) continue
-                val file = store.dictionaryFile(pack.id)
-                require(file.length() <= PortableBackup.MAX_BYTES - size) { TOO_LARGE }
-                val words = file.useLines { DictionaryExport.fromRimeDictionary(it) }
-                require(words.size == pack.count) { "词库条数不符，请检查已导入的词库" }
-                val cell = PortableBackup.cell(pack.name, pack.id in state.selected, words)
-                size += 2L * cell.rows.toByteArray().size
-                require(size <= PortableBackup.MAX_BYTES) { TOO_LARGE }
-                cells += cell
-            }
             val file = PersonalDictManager.getCustomPhraseFile(context)
             if (file.exists()) {
                 require(file.length() <= PortableBackup.MAX_BYTES) { TOO_LARGE }
@@ -82,7 +68,7 @@ internal object PortableBackupIO {
         // All wire data has been validated before showing the confirmation dialog. Keep the local
         // sources of truth (including phrase weights, custom comments and existing disabled packs).
         if (plan.databases.isNotEmpty()) PortableUserDb.merge(context, plan.databases)
-        val added = CellDictionaryManager.store(context).mergePortable(plan.cells)
+        val added = 0 // 分类词库已下线，忽略备份中的 cells
         plan.learning?.let { AssociationManager.importLearningData(context, it, merge = true) }
         if (plan.phrases.isNotEmpty()) {
             val file = PersonalDictManager.getCustomPhraseFile(context)
@@ -91,7 +77,12 @@ internal object PortableBackupIO {
             val extra = PhraseImport.plan(PersonalDictManager.parseStableDbEntries(raw), incoming).added
             if (extra.isNotEmpty()) {
                 if (raw.isEmpty()) PersonalDictManager.saveCustomPhrases(context, entries = extra)
-                else CellDictionaryStore.writeAtomic(file, PersonalDictManager.buildStableDbText(raw, extra))
+                else {
+                val text = PersonalDictManager.buildStableDbText(raw, extra)
+                val tmp = java.io.File(file.parentFile, file.name + ".tmp")
+                tmp.writeText(text)
+                check(tmp.renameTo(file) || (file.delete() && tmp.renameTo(file))) { "无法写入短语" }
+            }
                 PersonalDictManager.applyCustomPhrases(context, null)
             }
         }

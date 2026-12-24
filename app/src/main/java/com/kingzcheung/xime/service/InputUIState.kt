@@ -5,7 +5,6 @@ import com.kingzcheung.xime.settings.InputLanguage
 import com.kingzcheung.xime.settings.InputProfiles
 import com.kingzcheung.xime.settings.LayoutKind
 import com.kingzcheung.xime.settings.SettingsPreferences
-import com.kingzcheung.xime.speech.RecognitionState
 import com.kingzcheung.xime.keyboard.ToolbarButton
 import com.kingzcheung.xime.keyboard.ToolbarButtonItem
 import com.kingzcheung.xime.plugin.core.api.PluginResultItem
@@ -21,7 +20,6 @@ data class InputUIState(
     val enterKeyText: String = "发送",
     val darkMode: Int = 0,
     val themeId: String = SettingsPreferences.defaultKeyboardTheme,
-    val isSttEnabled: Boolean = false,
     val handwritingExpanded: Boolean = false,
     /** 这次全屏是按记忆恢复的（不是点「全屏手写」）：直接全屏，不播展开动画。 */
     val handwritingRestored: Boolean = false,
@@ -42,21 +40,10 @@ data class InputUIState(
     val resizeInitialX: Int = 0,
     val resizeInitialY: Int = 0,
     val associationEnabled: Boolean = false,
-    val isVoiceMode: Boolean = false,
-    val voiceSticky: Boolean = false,
-    val voiceButtonState: VoiceButtonState = VoiceButtonState(),
-    val voicePluginName: String = "",
-    /** 语音出错或改用本地时在键盘上显示的一行提示（有的手机会拦下 Toast）；几秒后自动清掉。 */
-    val voiceNotice: String? = null,
     /** 长按删除候选后键盘顶上「已忘记…  撤销」那一行的文字；null 不显示（12-07，见 CandidateForgetUndo）。 */
     val forgetUndoMessage: String? = null,
     /** 点了还在部署的方案：它的名字，键盘上方显示「正在准备…」，好了自动换上（用户 11-23）。 */
     val schemePreparing: String? = null,
-    val voiceRecognitionState: RecognitionState = RecognitionState.IDLE,
-    val voiceRecognizedText: String = "",
-    val voiceAmplitude: Float = 0f,
-    /** 语音输入中把键盘收成底部悬浮条（仿 Gboard），语音继续听写。 */
-    val voiceCollapsed: Boolean = false,
     val stretchFactor: Float = 1f,
     val isDeploying: Boolean = false,
     val deploymentMessage: String = "",
@@ -85,7 +72,6 @@ data class InputUIState(
     val editorBounds: HardwareCursorAnchor? = null,
     val cursorAnchor: HardwareCursorAnchor? = null,
     val showQuickSendForm: Boolean = false,
-    val ocrDraft: Boolean = false,
     val quickSendFormFocused: Boolean = false,
     /** 快捷发送表单内焦点是否在"触发编码"输入框（false=在文本输入框）；决定按键输入路由目标。 */
     val quickSendCodeFocused: Boolean = false,
@@ -119,8 +105,6 @@ data class InputUIState(
     /** passive 纯展示节点树（getPanelState.ui，统一 UiNode 声明式模型）。 */
     val toolPanelUiNodes: List<com.kingzcheung.xime.plugin.core.config.UiNode>? = null,
     /** 翻译栏开着时离线翻译模型的下载进度 0~1（栏里输入框底下画一条进度线）；没在下载是 null。 */
-    val toolPanelDownloadProgress: Float? = null,
-    val clipboardSyncEnabled: Boolean = false,
     /** 英文单词方案会替换母语方案，只记切入时的布局类型，旋转后按新窗口重新算高度。 */
     val englishWordSourceLayout: LayoutKind? = null,
 ) {

@@ -38,7 +38,7 @@ internal object PortableBackup {
     )
 
     data class Cell(val name: String, val enabled: Boolean, val count: Int, val rows: String) {
-        val hash = CellDictionaryStore.digest(rows.toByteArray())
+        val hash = DictFiles.digest(rows.toByteArray())
         // Desktop engines use the pack default for Original. Edited activates per-word weights.
         fun dictionary() = Dictionary(Metadata(hash, name, count, enabled, 100, hash), rows, rows)
     }
@@ -96,7 +96,7 @@ internal object PortableBackup {
             "词库信息无效"
         }
         require(if (edited == null) pack.ContentId.isEmpty() else
-            CellDictionaryStore.digest(edited.toByteArray()) == pack.ContentId) { "词库编辑校验失败" }
+            DictFiles.digest(edited.toByteArray()) == pack.ContentId) { "词库编辑校验失败" }
         val seen = HashSet<Pair<String, String>>()
         var count = 0
         val rows = buildString {
@@ -121,7 +121,7 @@ internal object PortableBackup {
     fun decode(text: String): Plan {
         require(text.toByteArray().size <= MAX_BYTES) { "跨端备份超过 32 MB" }
         val doc = try { json.decodeFromString<Document>(text.removePrefix("\uFEFF")) }
-        catch (_: IllegalArgumentException) { error("请选择 CyIME 跨端 JSON 备份") }
+        catch (_: IllegalArgumentException) { error("请选择 HyPy 跨端 JSON 备份") }
         val mobile = doc.source in setOf("android", "ios", "harmonyos")
         require(doc.schema == 1 && if (mobile) doc.preferences == null && (doc.source != "android" || doc.typing != null)
             else doc.preferences != null) { "备份版本或字段不兼容" }

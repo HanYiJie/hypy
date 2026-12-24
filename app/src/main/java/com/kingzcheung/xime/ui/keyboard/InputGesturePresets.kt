@@ -202,7 +202,9 @@ enum class KeyLabelCaseChoice(val label: String) {
  * 长按空格=移动光标 ↔ cursorGesture=SPACE；开关开 ↔ KEYBOARD；其余 ↔ NONE。
  */
 object CursorChoices {
-    val spaceHoldChoices = listOf(SpaceHoldAction.CURSOR, SpaceHoldAction.REPEAT, SpaceHoldAction.VOICE_TOGGLE)
+
+    /** 长按空格可选动作；语音已下线，不再提供 VOICE_TOGGLE。 */
+    val spaceHoldChoices = listOf(SpaceHoldAction.CURSOR, SpaceHoldAction.REPEAT)
 
     /** 有键盘开着「移动光标」时 cursorGesture 是 KEYBOARD，长按空格那一项记在 spaceHold（见 withLegacyFromSlides）。 */
     fun spaceHold(settings: KeyboardInputPreferences): SpaceHoldAction = settings.effectiveSpaceHold
@@ -268,9 +270,8 @@ object InputGestureLocks {
     const val T9_SPACE_UP_ZERO_LOCK = "九键与 14 键 › 空格上滑输入 0"
     const val VOICE_SWIPE_CANCEL_LOCK = "长按空格 › 上滑取消"
 
-    /** 「上滑取消」真在起作用：开着，并且长按空格是语音（只有按住说话时才有上滑取消）。 */
-    fun voiceSwipeCancelActive(settings: KeyboardInputPreferences): Boolean =
-        settings.voiceSwipeCancel && settings.effectiveSpaceHold == SpaceHoldAction.VOICE_TOGGLE
+    /** 「上滑取消」真在起作用：开着，并且长按空格是语音（只有按住说话时才有上滑取消）。语音已下线，恒为 false。 */
+    fun voiceSwipeCancelActive(@Suppress("UNUSED_PARAMETER") settings: KeyboardInputPreferences): Boolean = false
 
     fun of(settings: KeyboardInputPreferences): List<InputGestureLock> = buildList {
         // 12-13 起键上滑动按键盘选（KeySlides）：滑行、拂动、笔画、键盘手写、键盘滑动光标、角标之间不再有锁，

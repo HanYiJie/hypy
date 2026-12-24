@@ -1,6 +1,6 @@
 package com.kingzcheung.xime.glide
 
-import com.kingzcheung.xime.speech.WordLanguageModel
+import com.kingzcheung.xime.lm.WordLanguageModel
 
 /**
  * 按前文给滑行候选词打分：ln P(词 | 前文)，用词组模型（rime/t9_ngram.lm）。

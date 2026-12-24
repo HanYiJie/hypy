@@ -69,7 +69,7 @@ internal object ImeEnableRecovery {
         val builder = ShortcutInfo.Builder(context, SHORTCUT_ID)
             .setShortLabel(label)
             .setLongLabel(label)
-            .setIcon(Icon.createWithResource(context, R.drawable.cyime_launcher_bare_facet))
+            .setIcon(Icon.createWithResource(context, R.drawable.hypy_launcher_bare))
             .setIntent(buildRestoreIntent(context.packageName))
         if (targetActivity != null) builder.setActivity(targetActivity)
         val shortcut = builder.build()
@@ -86,7 +86,7 @@ internal object ImeEnableRecovery {
         recordAndCheck(activity)
         val enabled = runCatching { isCyimeEnabled(activity) }.getOrDefault(false)
         if (!enabled) {
-            UiToast.makeText(activity, "请在系统设置中重新勾选 CyIME", Toast.LENGTH_LONG).show()
+            UiToast.makeText(activity, "请在系统设置中重新勾选 HyPy", Toast.LENGTH_LONG).show()
             runCatching {
                 activity.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             }.onFailure { FileLogger.w(TAG, "open input method settings failed", it) }

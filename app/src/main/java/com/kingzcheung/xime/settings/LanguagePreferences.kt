@@ -57,6 +57,10 @@ object LanguagePreferences {
     /** English always remains available; language switches never delete dictionaries. */
     fun save(context: Context, language: InputLanguage, enabled: Boolean) {
         require(language != InputLanguage.ENGLISH && language != InputLanguage.UNSPECIFIED)
+        if (enabled && LangPack.needsPack(language) && !LangPack.isReady(context, language)) {
+            val id = LangPack.packIdOf(language)
+            error("请先导入离线语言包 cyime-lang-$id-….zip（设置 › 语言与方案 › 导入语言包）")
+        }
         val before = this.enabled(context)
         val next = before.toMutableSet().apply { if (enabled) add(language) else remove(language) }
         if (enabled && language !in before) InputModes.moveLanguageLast(context, language)
@@ -71,9 +75,9 @@ object LanguagePreferences {
             SchemaManager.setEnabledSchemas(context, if (enabled) (schemas + bundled).distinct()
                 else schemas.filterNot { InputLanguage.forSchema(it) == language })
         }
-        // 补全词表是商店里的下载包：开启时就在后台下载，打字前多半已经下好。
+        // 字母外语：词表应已随语言包装好；此处只做本地补齐，不联网。
         if (enabled) LetterLanguage.of(language)?.let { com.kingzcheung.xime.association.WordCompletion.download(context, it) }
-        // 日语和上面的补全词表一样：开的时候下载缺的词库、转换引擎和手写模板（轻量版），都列在「扩展 › 模型 › 语言」。
+        // 日语：只解包/挂载已导入的引擎，不下载。
         if (enabled && language == InputLanguage.JAPANESE && !com.kingzcheung.xime.BuildConfig.ELDER) JapanesePack.request(context)
         // The English entry is virtual. Keep a real Rime schema as the engine fallback.
         val current = SettingsPreferences.getCurrentSchema(context)

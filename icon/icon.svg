@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="108" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E8EEF8"/>
+    </linearGradient>
+    <radialGradient id="orb1" cx="35%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#B7D9FF"/>
+      <stop offset="100%" stop-color="#4EA1FF"/>
+    </radialGradient>
+    <radialGradient id="orb2" cx="35%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#E8EEF8"/>
+      <stop offset="100%" stop-color="#9DB5D4"/>
+    </radialGradient>
+  </defs>
+  <rect width="108" height="108" rx="24" fill="url(#bg)"/>
+  <circle cx="40" cy="46" r="16" fill="url(#orb1)"/>
+  <circle cx="68" cy="46" r="16" fill="url(#orb2)"/>
+  <circle cx="54" cy="46" r="7" fill="#FFFFFF" fill-opacity="0.55"/>
+  <text x="54" y="82" text-anchor="middle"
+        font-family="Manrope, Segoe UI, sans-serif"
+        font-size="13" font-weight="800" fill="#111827" letter-spacing="0.8">HyPy</text>
+</svg>

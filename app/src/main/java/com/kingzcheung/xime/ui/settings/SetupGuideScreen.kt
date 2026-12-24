@@ -64,7 +64,6 @@ import com.kingzcheung.xime.model.TextSizeChoice
 import com.kingzcheung.xime.model.SetupPlan
 import com.kingzcheung.xime.model.SetupSource
 import com.kingzcheung.xime.model.TypingWay
-import com.kingzcheung.xime.model.VoiceUse
 import kotlinx.coroutines.Dispatchers
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -512,9 +511,9 @@ private fun AnswerSection(facts: SetupFacts, answers: SetupAnswers, onAnswers: (
     if (keyboard != KeyboardWay.T9) GuideQuestion("是否使用九键输入？", listOf(
         Triple(true, "用九键", "使用整句模型改善九键长句选词"),
         // 轻量版一律留一档整句模型（12-14 他），不说「不保留」。
-        Triple(false, "不用九键", if (SetupGuidePlanner.usesPinyin(facts, answers) || facts.sentenceModelRequired)
-            "使用 26 键、14 键或手写，拼音输入仍使用整句模型"
-            else "使用 26 键、14 键或手写，不保留整句模型"),
+            Triple(false, "不用九键", if (SetupGuidePlanner.usesPinyin(facts, answers) || facts.sentenceModelRequired)
+            "使用 26 键或手写，拼音输入仍使用整句模型"
+            else "使用 26 键或手写，不保留整句模型"),
     ), answers.t9, "setup-t9") { onAnswers(answers.copy(t9 = it)) }
     // 12-02 他：整句模型让人在小模型和完整模型里选，强烈推荐小模型。手机上、安装包里已经有一档就不问。
     if (SetupGuidePlanner.asksSentenceModel(facts, answers)) {
@@ -523,32 +522,13 @@ private fun AnswerSection(facts: SetupFacts, answers: SetupAnswers, onAnswers: (
             Triple(CandidateModelCatalog.NGRAM_LITE, "轻量版${size(CandidateModelCatalog.NGRAM_LITE)}（推荐）",
                 "下载量较小，适合日常输入"),
             Triple(CandidateModelCatalog.NGRAM, "完整版${size(CandidateModelCatalog.NGRAM)}",
-                "优先提升九键和 14 键的选词准确率，建议使用 Wi-Fi 下载"),
+                "优先提升九键与 26 键的选词准确率，建议使用 Wi-Fi 下载"),
         ), answers.sentenceModel ?: CandidateModelCatalog.NGRAM_LITE, "setup-sentence-model",
-            note = "整句模型用于改善九键、14 键、26 键和双拼的长句选词。") { onAnswers(answers.copy(sentenceModel = it)) }
-    }
-    GuideQuestion("语音输入模式", listOf(
-        Triple(VoiceUse.OFTEN, "边说边出字", "说话时实时显示文字，停顿后自动纠错并添加标点"),
-        Triple(VoiceUse.SOMETIMES, "停顿后出字", "说完一句后显示带标点的识别结果，模型占用空间较小"),
-        Triple(VoiceUse.NEVER, "不用语音", "关闭语音输入，仅保留字幕所需的语音模型"),
-    ), answers.voice, "setup-voice") { onAnswers(answers.copy(voice = it)) }
-    val speaker = facts.sizes[BuiltinModelCatalog.SPEAKER_MODEL]?.takeIf { it > 0 }?.let { "(${SetupGuidePlanner.mbText(it)})" }.orEmpty()
-    val icon = when {
-        !facts.captionIconChangeable -> "保留桌面上的「字幕」快捷方式"
-        facts.usesCaption -> "桌面已添加「字幕」快捷方式"
-        else -> "添加「字幕」桌面快捷方式，需在系统提示中确认"
-    }
-    GuideQuestion("是否启用字幕？", listOf(
-        Triple(true, "用字幕", "$icon。也可从键盘菜单打开字幕。将保留说话人识别模型$speaker"),
-        Triple(false, "不用字幕", (if (facts.captionIconChangeable) "不添加桌面快捷方式，已有图标将变灰，可长按移除。" else "") +
-            "将删除说话人识别模型。可在“设置 → 扩展 → 插件”重新安装「字幕」。"),
-    ), answers.caption, "setup-caption",
-        note = "「字幕」把身边的人说的话实时变成大字，适合开会、上课或和听力不好的人交流。") {
-        onAnswers(answers.copy(caption = it))
+            note = "整句模型用于改善九键、26 键和双拼的长句选词。") { onAnswers(answers.copy(sentenceModel = it)) }
     }
     // 用户 11-04：有人被几百兆吓退、内存不够。选了就只留必需的；默认照上次的回答，没答过是“没有”。
     GuideQuestion("内存使用偏好", listOf(
-        Triple(true, "优先节省内存", "仅保留必要模型，使用轻量版整句模型，语音空闲后尽快释放内存"),
+        Triple(true, "优先节省内存", "仅保留必要模型，使用轻量版整句模型，空闲后尽快释放内存"),
         Triple(false, "自动选择", "根据${facts.device}性能自动选择"),
     ), answers.memorySaver, "setup-memory-saver") { onAnswers(answers.copy(memorySaver = it)) }
     // 用户 11-12：选项太少。答“有”时再列现在开着、关掉能省内存的功能，多选，默认一个不选，点了才关。
@@ -775,7 +755,6 @@ internal fun SetupMoreContent(
                     GuideHeading("其他设置")
                     GuideCard {
                         listOf(
-                            Triple(SettingsRoutes.ClipboardSync, "剪贴板同步", "在手机、电脑和平板之间同步剪贴板内容"),
                             Triple(SettingsRoutes.KeyboardResize, "键盘尺寸与位置", "拖动调整键盘的高度、宽度和位置"),
                             Triple(SettingsRoutes.Performance, "性能与省电", "按键动效、炫光和语音模型的内存保留时间"),
                         ).forEachIndexed { index, (route, title, subtitle) ->
@@ -865,8 +844,7 @@ private fun MoreQuestions(facts: SetupMoreFacts, answers: SetupMoreChoices, onAn
         Triple(action, action.label, when (action) {
             com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.CURSOR -> "按住空格键左右滑动可移动光标"
             com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.REPEAT -> "连续输入空格"
-            com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.VOICE_TOGGLE -> "按住空格键说话，松开后插入文字" +
-                if (facts.sttEnabled) "" else "。请先开启「语音转文本」"
+            com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.VOICE_TOGGLE -> "连续输入空格"
         })
     }, answers.spaceHold, "setup-more-space") { onAnswers(answers.copy(spaceHold = it)) }
 

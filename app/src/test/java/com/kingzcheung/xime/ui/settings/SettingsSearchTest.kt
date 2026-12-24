@@ -260,17 +260,14 @@ class SettingsSearchTest {
         assertTrue("键盘尺寸与位置" in titles("单手模式"))
     }
 
-    /** 字幕是插件（11-05）：装着时搜到字幕插件页里的设置；没装时这些换成一条「字幕」去插件市场。 */
-    @Test fun captionSettingsFollowThePlugin() {
-        val found = searchSettings("字幕")
-        assertTrue(found.any { it.title == "自动保存字幕" && it.target == CAPTION_PLUGIN_TARGET })
-        assertEquals(found, withCaptionPluginState(found, captionActive = true))
-        val offered = withCaptionPluginState(found, captionActive = false)
-        assertTrue(offered.none { it.target == CAPTION_PLUGIN_TARGET })
-        assertEquals(1, offered.count { it.target == SettingsRoutes.MarketPlugins && it.title == "字幕" })
-        // 搜别的不受影响。
-        val other = searchSettings("繁体输出")
-        assertEquals(other, withCaptionPluginState(other, captionActive = false))
+    /** 字幕/语音等已下线：搜索不再给出相关入口。 */
+    @Test fun removedFeaturesNotInSearch() {
+        for (q in listOf("字幕", "语音输入", "OCR", "WebDAV", "细胞词库")) {
+            assertTrue(q, searchSettings(q).none { allowOfflineSearchEntry(it.title, it.target, it.path).not() ||
+                listOf("字幕", "语音", "OCR", "WebDAV", "细胞").any { k -> k in it.title } })
+        }
+        assertTrue(searchSettings("字幕").isEmpty() || searchSettings("字幕").none { "字幕" in it.title })
+        assertTrue(searchSettings("WebDAV").none { "WebDAV" in it.title || "WebDAV" in it.keywords })
     }
 
     /** 定位的锚点必须真在页面源码里，改了行标题而没改索引会在这里失败。 */
@@ -278,10 +275,8 @@ class SettingsSearchTest {
         val dir = java.io.File("src/main/java/com/kingzcheung/xime/ui/settings")
         // 「拼音纠错」里每种纠错一行，标题来自 SpellingPatches.Typo，页面上按它循环画出来。
         val typoTitles = java.io.File("src/main/java/com/kingzcheung/xime/settings/SpellingPatches.kt")
-        // 语音转文本页每种语言一组，标题按 "${language.displayName}语音" 拼出来（中文语音、英文语音…）。
-        val speechSections = com.kingzcheung.xime.settings.InputLanguage.speech.joinToString("\n") { "\"${it.displayName}语音\"" }
         val source = (dir.listFiles { f -> f.extension == "kt" && f.name != "SettingsSearch.kt" }!! + typoTitles)
-            .joinToString("\n") { it.readText() } + "\n" + speechSections
+            .joinToString("\n") { it.readText() }
         val missing = SettingsSearchIndex.flatMap { listOfNotNull(it.anchor, it.section) }.distinct()
             .filter { "\"$it\"" !in source }
         assertTrue("页面上找不到：$missing", missing.isEmpty())

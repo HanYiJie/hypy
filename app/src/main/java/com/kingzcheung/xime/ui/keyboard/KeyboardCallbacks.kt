@@ -58,10 +58,6 @@ data class KeyboardCallbacks(
     val onCancelSchemePreparing: (() -> Unit)? = null,
     val onToolbarEditingAction: ((String) -> Unit)? = null,
     val onCommitImage: ((String) -> Unit)? = null,
-    val onVoiceModeChange: ((Boolean) -> Unit)? = null,
-    val onVoiceStickyToggle: (() -> Unit)? = null,
-    val onVoiceHoldEnd: (() -> Unit)? = null,
-    val onVoiceHoldCancel: (() -> Unit)? = null,
     val onPageDown: (() -> Unit)? = null,
     val onPageUp: (() -> Unit)? = null,
     val onCursorMove: ((Int) -> Unit)? = null,
@@ -73,7 +69,7 @@ data class KeyboardCallbacks(
     val onKeyboardModeChange: ((Boolean) -> Unit)? = null,
     val onDismissDeploying: (() -> Unit)? = null,
     /**
-     * 切到语音/手写前调用。
+     * 切手写前调用。
      * 服务层负责上屏首位候选词或待确认英文，再由键盘层切换布局。
      */
     val onCommitCandidateBeforeModeChange: (() -> Unit)? = null,

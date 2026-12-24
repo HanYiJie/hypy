@@ -376,7 +376,7 @@ data class ColorSchemeEntry(
 @Serializable
 data class MetadataConfig(
     @SerialName("app_name")
-    val appName: String = "CyIME",
+    val appName: String = "HyPy",
     @SerialName("app_version")
     val appVersion: String = "",
     @SerialName("platform")
@@ -567,14 +567,14 @@ data class XimeConfig(
 }
 
 /**
- * CyIME 自己的商店目录（仓库 store/），与 assets/xime.yaml 的 xime_index.base_urls 保持一致。
+ * HyPy 自己的商店目录（仓库 store/），与 assets/xime.yaml 的 xime_index.base_urls 保持一致。
  * 顺序只是登记顺序，实际按地区排（[StoreMirrors.orderedBases]）：国内先魔搭，海外先 jsDelivr/GitHub。
  */
 internal val CYIME_STORE_BASE_URLS = listOf(
     "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/store/",
-    "https://cdn.jsdelivr.net/gh/Cyletix/CyIME@main/store/",
-    "https://fastly.jsdelivr.net/gh/Cyletix/CyIME@main/store/",
-    "https://raw.githubusercontent.com/Cyletix/CyIME/main/store/",
+    "https://cdn.jsdelivr.net/gh/Cyletix/HyPy@main/store/",
+    "https://fastly.jsdelivr.net/gh/Cyletix/HyPy@main/store/",
+    "https://raw.githubusercontent.com/Cyletix/HyPy/main/store/",
 )
 
 @Serializable

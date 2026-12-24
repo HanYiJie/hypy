@@ -296,65 +296,6 @@ internal fun rememberImeKeyboardCallbacks(
                     service.clipboardManager.copyImageToSystemClipboard(imagePath)
                 }
             },
-            onVoiceModeChange = { enabled ->
-                if (!enabled) {
-                    // 长按抬手：结束语音会话（提交当前已识别文本并停止识别）
-                    service.endVoiceSession()
-                } else if (!service.uiState.value.isVoiceMode && !service.uiState.value.isSttEnabled) {
-                    // 「语音转文本」总开关关着：屏幕键盘也不开麦，与物理键盘 Alt+H 同一句提示。
-                    android.widget.Toast.makeText(service, "请先在设置中启用语音输入", android.widget.Toast.LENGTH_SHORT).show()
-                } else if (!service.uiState.value.isVoiceMode && !service.editorInputPolicy.field.blocksVoice) {
-                    service.keyRouter.dismissDeletionRecovery()
-                    service.uiState.value = service.uiState.value.copy(
-                        isVoiceMode = true,
-                        voiceSticky = false,
-                        voiceButtonState = VoiceButtonState(bottomActive = true),
-                        voiceRecognizedText = ""
-                    )
-                    service.keyboardViewModel.enterVoice()
-                    service.feedbackManager.performVibration()
-                    service.isTrackingVoiceButtons = true
-                    service.keyboardContainer.enableVoiceButtonTracking()
-                    service.voiceRecordingStarted = true
-                    // 立即提前启动麦克风录音（等 150ms 的话模型常驻时加载极快，
-                    // preStarted 可能还没创建好就被 startRecording 跳过，导致开头丢失）
-                    service.voiceRecognitionHandler.startDelayedPreStart(0)
-                    service.voiceRecognitionHandler.startRecognition()
-                }
-            },
-            onVoiceStickyToggle = {
-                val state = service.uiState.value
-                if (state.isVoiceMode && state.voiceSticky) {
-                    // 再次点击麦克风：停止录音并提交转录。
-                    service.endVoiceSession()
-                } else if (!state.isVoiceMode && !state.isSttEnabled) {
-                    // 「语音转文本」总开关关着：工具栏麦克风和长按空格说话都不开麦（原来只有物理键盘 Alt+H 认这个开关）。
-                    android.widget.Toast.makeText(service, "请先在设置中启用语音输入", android.widget.Toast.LENGTH_SHORT).show()
-                } else if (!state.isVoiceMode && !service.editorInputPolicy.field.blocksVoice) {
-                    // 工具栏独立语音组件，不占用空格或改变键盘页面。
-                    service.feedbackManager.playKeySound("voice_start")
-                    service.keyRouter.dismissDeletionRecovery()
-                    service.uiState.value = service.uiState.value.copy(
-                        isVoiceMode = true,
-                        voiceSticky = true,
-                        voiceButtonState = VoiceButtonState(bottomActive = true),
-                        voiceRecognizedText = ""
-                    )
-                    service.voiceRecordingStarted = true
-                    service.voiceRecognitionHandler.startDelayedPreStart(0)
-                    service.voiceRecognitionHandler.startRecognition()
-                }
-            },
-            onVoiceHoldEnd = {
-                // 按住空格说话松手：结束并上屏。只收尾工具栏同一条语音路径，没开起来（输入框不许语音等）时不开麦。
-                val state = service.uiState.value
-                if (state.isVoiceMode && state.voiceSticky) service.endVoiceSession()
-            },
-            onVoiceHoldCancel = {
-                // 按住空格说话上滑后松手：停麦，这次说的字撤掉，不上屏。
-                val state = service.uiState.value
-                if (state.isVoiceMode && state.voiceSticky) service.cancelVoiceSession()
-            },
             onPageDown = { service.keyRouter.pageDown() },
             onPageUp = { service.keyRouter.pageUp() },
             onCursorMove = { direction ->
@@ -629,12 +570,12 @@ internal fun rememberImeKeyboardCallbacks(
                         service.startActivity(android.content.Intent.createChooser(send, "分享图片").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     }.onFailure { android.widget.Toast.makeText(service, "没有可接收图片的应用", android.widget.Toast.LENGTH_SHORT).show() }
                 },
-                onClipboardPullRemote = { service.clipboardSyncBridge?.pullOnce() },
+                onClipboardPullRemote = { },
                 onClipboardSearchOpen = { service.openClipboardSearch() },
-                onClipboardTranslate = { text -> service.translateClipboardText(text) },
-                clipboardTranslateAvailable = { true },
-                onClipboardTranslateCopy = { text -> service.copyTranslatedText(text) },
-                onOpenTranslateSettings = { service.openTranslateSettings() },
+                onClipboardTranslate = null,
+                clipboardTranslateAvailable = { false },
+                onClipboardTranslateCopy = null,
+                onOpenTranslateSettings = null,
                 onClipboardSearchClose = { service.closeClipboardSearch(openBoard = true) },
                 onClipboardSearchSubmit = { service.submitClipboardSearch() },
                 onClipboardSearchSelect = { text -> service.selectClipboardSearchResult(text, view) },
@@ -675,7 +616,7 @@ internal fun rememberImeKeyboardCallbacks(
                 },
                 // 同 onShowQuickSendForm：编辑入口在剪贴板面板内，先退出 Overlay 防表单被盖
                 onQuickSendEditItem = { id, text, code -> service.openQuickSend(itemId = id, text = text, code = code) },
-                onReviewOcrText = { text -> service.openQuickSend(text = text, ocr = true) },
+                onReviewOcrText = null,
                 onAddPersonalKaomoji = {
                     com.kingzcheung.xime.data.ExpressionPanelMemory.setKaomojiMode(service, true)
                     com.kingzcheung.xime.data.ExpressionPanelMemory.setKaomojiPage(service, "personal")

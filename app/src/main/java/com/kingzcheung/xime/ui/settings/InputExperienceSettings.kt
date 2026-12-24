@@ -279,27 +279,6 @@ internal fun InputExperienceSettings(
                         }
                     }
                 }
-                // 语音总开关关着时，这里选了语音也不会开麦（键盘上只提示去打开），写明，免得以为没生效。
-                if (spaceHold == SpaceHoldAction.VOICE_TOGGLE && !SettingsPreferences.isSttEnabled(context)) {
-                    SettingsLockNote("打开「语音转文本」后可用")
-                }
-                // 上滑取消只在按住说话时起作用，选了语音开关才显示（别人提的需求，默认关，11-02）。
-                if (spaceHold == SpaceHoldAction.VOICE_TOGGLE) {
-                    // 和「九键与 14 键 › 空格上滑输入 0」互锁（他 11-22）：被锁时置灰、写明被谁锁，点名字跳过去。
-                    val swipeCancelLock = com.kingzcheung.xime.ui.keyboard.InputGestureLocks.lockFor(settings,
-                        com.kingzcheung.xime.ui.keyboard.InputGestureLock.Option.VOICE_SWIPE_CANCEL, true)
-                        ?.takeIf { !settings.voiceSwipeCancel }
-                    Row(Modifier.settingsSearchAnchor("上滑取消").fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("上滑取消", style = MaterialTheme.typography.titleSmall)
-                            Text("说话时上滑松手，不上屏", style = MaterialTheme.typography.bodySmall)
-                            if (swipeCancelLock != null) SettingsLockNote(swipeCancelLock.message)
-                        }
-                        Switch(checked = settings.voiceSwipeCancel, enabled = swipeCancelLock == null,
-                            colors = settingsSwitchColors(), modifier = Modifier.testTag("voice-swipe-cancel"),
-                            onCheckedChange = { settings = settings.copy(voiceSwipeCancel = it); settings.save(context) })
-                    }
-                }
             }
             HorizontalDivider()
             run {
@@ -357,7 +336,8 @@ internal fun InputExperienceSettings(
             // 触发时长跟着空格当前的长按功能放，标题写明它控制的是哪个功能。
             @Composable fun spaceHoldSlider() {
                 val actionText = when (settings.effectiveSpaceHold) {
-                    SpaceHoldAction.CURSOR -> "移动光标"; SpaceHoldAction.REPEAT -> "连续输入空格"; SpaceHoldAction.VOICE_TOGGLE -> "说话"
+                    SpaceHoldAction.CURSOR -> "移动光标"
+                    SpaceHoldAction.REPEAT, SpaceHoldAction.VOICE_TOGGLE -> "连续输入空格"
                 }
                 Column(Modifier.settingsSearchAnchor("长按空格多久开始", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("长按空格多久开始$actionText：${"%.1f".format(settings.cursorHoldSeconds)} 秒")
@@ -446,24 +426,7 @@ internal fun InputExperienceSettings(
                 settings.penKeyboardInk, "pen-keyboard-ink") {
                 settings = settings.copy(penKeyboardInk = it); settings.save(context)
             }
-            Column(Modifier.settingsSearchAnchor("手写公式两边的标记", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("手写公式两边的标记", style = MaterialTheme.typography.titleSmall)
-                Text("公式上屏时两边加的标记", style = MaterialTheme.typography.bodySmall)
-                // 没装公式手写模型时手写板没有公式模式，这一项暂时不起作用：照常显示并写明。
-                val formulaReady = remember { com.kingzcheung.xime.handwriting.FormulaRecognizer.isAvailable(context) }
-                if (!formulaReady) SettingsJumpText("下载公式手写模型后可用，见「手写 › 已安装的手写模型」。",
-                    jumps = listOf("手写 › 已安装的手写模型"),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FormulaDelimiter.entries.forEach { option ->
-                    Row(Modifier.fillMaxWidth().clickable { settings = settings.copy(formulaDelimiter = option); settings.save(context) }
-                        .padding(vertical = 4.dp).testTag("formula-delimiter:${option.name}"),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = settings.formulaDelimiter == option,
-                            onClick = { settings = settings.copy(formulaDelimiter = option); settings.save(context) })
-                        Text(option.label)
-                    }
-                }
-            }
+            // 纯离线：已去掉公式手写模型与相关设置。
             }
             if (InputExperiencePart.KEY_TEXT in parts) {
             divider()

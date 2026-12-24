@@ -18,7 +18,6 @@ internal enum class HardwareToolbarButton(
 ) {
     EMOJI(ToolbarButton.EMOJI, "toolbar_emoji", true, "hardware-toolbar-emoji"),
     CLIPBOARD(ToolbarButton.CLIPBOARD, "toolbar_clipboard", true, "hardware-toolbar-clipboard"),
-    VOICE(ToolbarButton.VOICE, "toolbar_voice", true, "hardware-toolbar-voice"),
     HANDWRITING(ToolbarButton.HANDWRITING_LOOKUP, "toolbar_handwriting", true, "hardware-toolbar-handwriting"),
     SETTINGS(ToolbarButton.SETTINGS, "toolbar_settings", false, "hardware-toolbar-settings"),
 }

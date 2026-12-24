@@ -127,7 +127,7 @@ private fun LayoutDisplayPage(
                     val japanese = com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context)
                     LayoutInputCategory.entries.forEachIndexed { index, category ->
                         if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        SettingsItem(category.icon, category.title, category.description(japanese),
+                        SettingsItem(category.icon, category.displayTitle(), category.description(japanese),
                             onClick = { onOpenLayout(category.route) }, showArrow = true)
                     }
                 })
@@ -850,13 +850,10 @@ private fun LayoutDisplayPage(
                             Text("候选注释内容", style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
                             // 九键「去掉 0 键，回车加高」开着时没有「下一项」，不写九键那半句（用户 11-15）。
-                            Text("释义：中文候选显示英文，英文候选显示中文；辅助码：显示形码表或方案编码提示",
+                            Text("辅助码：显示形码表或方案编码提示（纯离线版不含中英释义）",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp))
-                            var glossDownloadRequest by remember { mutableStateOf(0) }
-                            if (commentContent == com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS) {
-                                GlossDictionaryStatus(glossDownloadRequest)
-                            } else if (commentContent == com.kingzcheung.xime.settings.CandidateCommentContent.AUX_CODE) {
+                            if (commentContent == com.kingzcheung.xime.settings.CandidateCommentContent.AUX_CODE) {
                                 val shapeCode = com.kingzcheung.xime.settings.SpellingPatches.auxCode(context)
                                 Text(
                                     if (shapeCode != null) "当前使用「${shapeCode.title}」标注候选编码（可在「辅助码 → 形码表」切换）"
@@ -866,29 +863,24 @@ private fun LayoutDisplayPage(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                                 )
                             }
-                            Row(Modifier.fillMaxWidth().choiceCardRowHeight(136.dp).padding(horizontal = 16.dp),
+                            Row(modifier.fillMaxWidth().choiceCardRowHeight(136.dp).padding(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                com.kingzcheung.xime.settings.CandidateCommentContent.entries.forEach { content ->
+                                listOf(
+                                    com.kingzcheung.xime.settings.CandidateCommentContent.PINYIN,
+                                    com.kingzcheung.xime.settings.CandidateCommentContent.AUX_CODE,
+                                ).forEach { content ->
                                     IllustratedChoiceCard(when (content) {
                                         com.kingzcheung.xime.settings.CandidateCommentContent.PINYIN -> "拼音"
-                                        com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS -> "释义"
-                                        com.kingzcheung.xime.settings.CandidateCommentContent.AUX_CODE -> "辅助码"
+                                        else -> "辅助码"
                                     }, commentContent == content,
                                         onClick = {
-                                            // 刚选释义且词典没下载：直接开始下载，不让用户去商店找。
-                                            if (content == com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS &&
-                                                commentContent != content) glossDownloadRequest++
-                                            // 「自动」在手机竖屏（候选栏不到 480dp）不显示注释，选了释义/辅助码也看不到：
-                                            // 自动改成显示，上面的选择跟着变，想窄屏隐藏可以再改回自动。
-                                            if ((content == com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS ||
-                                                    content == com.kingzcheung.xime.settings.CandidateCommentContent.AUX_CODE) &&
+                                            if (content == com.kingzcheung.xime.settings.CandidateCommentContent.AUX_CODE &&
                                                 commentMode == com.kingzcheung.xime.settings.CandidateCommentMode.AUTO) {
                                                 commentMode = com.kingzcheung.xime.settings.CandidateCommentMode.SHOW
                                                 SettingsPreferences.setCandidateCommentMode(context, commentMode)
                                             }
                                             commentContent = content
                                             SettingsPreferences.setCandidateCommentContent(context, content)
-                                            com.kingzcheung.xime.gloss.CandidateGlossary.prepare(context)
                                             com.kingzcheung.xime.rime.AuxCodeComments.prepare(context)
                                         },
                                         modifier = Modifier.weight(1f), tag = "candidate-comment-content:${content.name}") {

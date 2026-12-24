@@ -34,8 +34,9 @@ import androidx.compose.ui.unit.dp
 fun HandwritingSettingsContent(
     onBack: () -> Unit,
     onOpenModels: () -> Unit = {},
-    onOpenTraining: () -> Unit = {},
-    onOpenContribute: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onOpenTraining: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onOpenContribute: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER")
     devTools: Boolean = com.kingzcheung.xime.BuildConfig.DEV_TOOLS || com.kingzcheung.xime.BuildConfig.DEBUG,
 ) {
     Scaffold(modifier = Modifier.testTag("handwriting-settings"), containerColor = MaterialTheme.colorScheme.surface,
@@ -51,15 +52,7 @@ fun HandwritingSettingsContent(
                 SettingsItem(Icons.TwoTone.Inventory, "已安装的手写模型",
                     "切换或删除手写模型", onClick = onOpenModels, showArrow = true)
             })
-            SettingsSection(title = "改进手写", content = {
-                if (devTools) {
-                    SettingsItem(Icons.TwoTone.ModelTraining, "手写训练",
-                        "按题写字，导出训练或贡献给作者", onClick = onOpenTraining, showArrow = true)
-                } else {
-                    SettingsItem(Icons.TwoTone.VolunteerActivism, "贡献手写样本",
-                        "按题写字，分享或上传给作者训练手写模型", onClick = onOpenContribute, showArrow = true)
-                }
-            })
+            // 自用裁剪：不提供手写训练 / 贡献样本入口。
         }
     }
 }

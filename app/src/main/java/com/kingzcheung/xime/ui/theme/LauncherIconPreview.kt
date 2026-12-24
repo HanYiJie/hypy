@@ -12,21 +12,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.res.ResourcesCompat
 import com.kingzcheung.xime.R
 
-internal fun launcherIconResource(style: VisualStyle, framed: Boolean): Int = if (framed) {
-    when (style) {
-        VisualStyle.NEON -> R.mipmap.cyime_launcher_neon
-        VisualStyle.GLASS -> R.mipmap.cyime_launcher_glass
-        VisualStyle.FROST -> R.mipmap.cyime_launcher_frost
-        else -> R.mipmap.cyime_launcher_facet
-    }
-} else {
-    when (style) {
-        VisualStyle.NEON -> R.drawable.cyime_launcher_bare_neon
-        VisualStyle.GLASS -> R.drawable.cyime_launcher_bare_glass
-        VisualStyle.FROST -> R.drawable.cyime_launcher_bare_frost
-        else -> R.drawable.cyime_launcher_bare_facet
-    }
-}
+/** HyPy Twin Marks：桌面入口切换仍保留，图标统一品牌图。 */
+internal fun launcherIconResource(style: VisualStyle, framed: Boolean): Int =
+    if (framed) R.mipmap.hypy_launcher else R.drawable.hypy_launcher_bare
 
 /** Draw the actual launcher resource, including Android's adaptive mask. */
 internal fun renderLauncherIcon(context: Context, style: VisualStyle, framed: Boolean, size: Int = 192): Bitmap {
@@ -44,20 +32,10 @@ internal fun LauncherIconPreview(style: VisualStyle, framed: Boolean, modifier: 
     Image(bitmap, "${style.title} · ${if (framed) "带底板" else "无底板"}", modifier)
 }
 
-/** 「跟随主题色」时的桌面图标（带底板），[color] 是 [ThemeIconColors.forTheme] 的配色名。 */
-internal fun themeLauncherIconResource(color: String): Int = when (color) {
-    "softblue" -> R.mipmap.cyime_launcher_theme_softblue
-    "sakura" -> R.mipmap.cyime_launcher_theme_sakura
-    "sunset" -> R.mipmap.cyime_launcher_theme_sunset
-    "aurora" -> R.mipmap.cyime_launcher_theme_aurora
-    "mint" -> R.mipmap.cyime_launcher_theme_mint
-    "cream" -> R.mipmap.cyime_launcher_theme_cream
-    "desert" -> R.mipmap.cyime_launcher_theme_desert
-    "mono" -> R.mipmap.cyime_launcher_theme_mono
-    else -> R.mipmap.cyime_launcher_theme_lavender
-}
+/** 「跟随主题色」入口仍在；HyPy 统一品牌图标。 */
+internal fun themeLauncherIconResource(color: String): Int = R.mipmap.hypy_launcher
 
-/** 设置页预览「跟随主题色」的桌面图标：画的是当前键盘主题对应的那个图标资源。 */
+/** 设置页预览「跟随主题色」的桌面图标。 */
 @Composable
 internal fun ThemeLauncherIconPreview(themeId: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current

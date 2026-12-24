@@ -422,11 +422,15 @@ data class KeyboardInputPreferences(
     val slideStored: StoredCornerFields? get() = cornerSettings.slideStored
     /** 删除键上下滑清空、撤回的触发距离（dp）。 */
     val clearSwipeDistanceDp: Float get() = CLEAR_SWIPE_BASE_DP * normalizeClearSwipePercent(clearSwipePercent) / 100f
-    val effectiveSpaceHold: SpaceHoldAction get() = when (cursorGesture) {
-        CursorGestureMode.SPACE -> SpaceHoldAction.CURSOR
-        // 各键盘「键上滑动」开「移动光标」（cursorGesture=KEYBOARD）与「长按空格」互不排斥，直接照 spaceHold 执行。
-        CursorGestureMode.KEYBOARD -> spaceHold
-        CursorGestureMode.NONE -> spaceHold.takeUnless { it == SpaceHoldAction.CURSOR } ?: SpaceHoldAction.REPEAT
+    val effectiveSpaceHold: SpaceHoldAction get() {
+        val raw = when (cursorGesture) {
+            CursorGestureMode.SPACE -> SpaceHoldAction.CURSOR
+            // 各键盘「键上滑动」开「移动光标」（cursorGesture=KEYBOARD）与「长按空格」互不排斥，直接照 spaceHold 执行。
+            CursorGestureMode.KEYBOARD -> spaceHold
+            CursorGestureMode.NONE -> spaceHold.takeUnless { it == SpaceHoldAction.CURSOR } ?: SpaceHoldAction.REPEAT
+        }
+        // 语音已下线：旧偏好 VOICE_TOGGLE 按连续空格处理。
+        return if (raw == SpaceHoldAction.VOICE_TOGGLE) SpaceHoldAction.REPEAT else raw
     }
     /** 长按空格不再移动光标时，滑动移动光标改成哪种：键盘滑动；滑行输入锁着键盘滑动就关掉。 */
     val cursorGestureAfterLeavingSpace: CursorGestureMode get() =
@@ -652,8 +656,12 @@ data class KeyboardInputPreferences(
             // 语言键旧默认 0.1 秒迁移为 0.15 秒；其他已设时长保留。
             val legacyLanguageHold = prefs.getFloat("language_key_hold_seconds", 0.15f)
             val languageHold = prefs.getFloat("language_key_hold_seconds_v2", if (legacyLanguageHold == 0.1f) 0.15f else legacyLanguageHold)
-            val hold = SpaceHoldAction.entries.firstOrNull { it.name == prefs.getString("space_hold_action", "CURSOR") }
+            val holdRaw = SpaceHoldAction.entries.firstOrNull { it.name == prefs.getString("space_hold_action", "CURSOR") }
                 ?: SpaceHoldAction.CURSOR
+            val hold = if (holdRaw == SpaceHoldAction.VOICE_TOGGLE) {
+                prefs.edit().putString("space_hold_action", SpaceHoldAction.REPEAT.name).apply()
+                SpaceHoldAction.REPEAT
+            } else holdRaw
             val numberRow = SettingsPreferences.isNumberRowEnabled(context)
             // 数字行或上下角标提示的开关一变，26 键的角标换成那一套（见 CornerVariant）；键盘随后按新设置重画。
             com.kingzcheung.xime.settings.KeysConfigHelper.refreshCornerVariant(context)
@@ -1052,20 +1060,11 @@ data class KeyboardInputActions(
     val onCursorMove: ((Int) -> Unit)? = null,
     val onCursorMoveVertical: ((Int) -> Unit)? = null,
     val onCursorModeChange: ((Boolean) -> Unit)? = null,
-    val onVoiceModeChange: ((Boolean) -> Unit)? = null,
-    val onVoiceToggle: (() -> Unit)? = null,
-    /** 按住空格说话松手：还在听写就结束并上屏，没开起来就什么都不做（不能像 [onVoiceToggle] 那样反过来开麦）。 */
-    val onVoiceHoldEnd: (() -> Unit)? = null,
-    /** 按住空格说话上滑后松手：停麦，这次说的字全部撤掉，什么都不上屏。 */
-    val onVoiceHoldCancel: (() -> Unit)? = null,
-    val isSttEnabled: Boolean = false,
     val schemas: List<SchemaInfo> = emptyList(),
     val currentInputModeId: String = "",
     val fieldNativeModeId: String? = null,
     val onSwitchSchema: ((String) -> Unit)? = null,
     val onCommitText: ((String) -> Unit)? = null,
-    val isVoiceMode: Boolean = false,
-    val voiceSticky: Boolean = false,
     val onCommitExactText: ((String) -> Unit)? = null,
 )
 

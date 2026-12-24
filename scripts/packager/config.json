@@ -56,6 +56,21 @@
       "t9_rerank": "@best_public",
       "exclude_dicts": [],
       "install": false
+    },
+    "精简离线包": {
+      "build_type": "release",
+      "offline_models": true,
+      "audience": "lean",
+      "offline_ids": ["ochwpro"],
+      "t9_model": "@best_lite",
+      "t9_rerank": "@best_lite",
+      "exclude_dicts": [
+        "builtin_anime", "builtin_arknights", "builtin_bluearchive", "builtin_cs2", "builtin_dota2",
+        "builtin_endfield", "builtin_gacha", "builtin_genshin", "builtin_honkai3", "builtin_hsr",
+        "builtin_llm", "builtin_math", "builtin_ml", "builtin_movie", "builtin_onmyoji",
+        "builtin_programming", "builtin_wenshi", "builtin_wuwa", "builtin_zzz"
+      ],
+      "install": false
     }
   },
   "presetAliases": {
@@ -69,6 +84,6 @@
   },
   "handwritingBanks": {
     "dir": "D:/CyIME-Data/handwriting_training/banks",
-    "deviceDir": "/sdcard/Android/data/com.cyletix.cyime/files/handwriting_training"
+    "deviceDir": "/sdcard/Android/data/com.hypy.ime/files/handwriting_training"
   }
 }

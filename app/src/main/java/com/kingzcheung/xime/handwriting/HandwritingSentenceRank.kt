@@ -1,7 +1,7 @@
 package com.kingzcheung.xime.handwriting
 
 import com.kingzcheung.xime.glide.GlideContextScorer
-import com.kingzcheung.xime.speech.WordLanguageModel
+import com.kingzcheung.xime.lm.WordLanguageModel
 
 /**
  * 手写过一遍词组模型（rime/t9_ngram.lm，打字整句用的那份），并看光标前已上屏的字（前文）。

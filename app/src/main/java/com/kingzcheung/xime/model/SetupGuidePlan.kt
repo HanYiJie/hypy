@@ -1,7 +1,6 @@
 package com.kingzcheung.xime.model
 
 import com.kingzcheung.xime.runtime.adaptation.PerformanceTier
-import com.kingzcheung.xime.speech.SpeechModelCatalog
 import kotlin.math.roundToInt
 
 /** 语音输入打算怎么用：向导里的三个选项，说法面向不懂模型名的人。 */
@@ -223,21 +222,14 @@ object SetupGuidePlanner {
     /** 下载后至少还要剩这么多。 */
     const val RESERVE_AFTER_DOWNLOAD = 1536L * 1024 * 1024
 
-    private val voiceIds = listOf(SpeechModelCatalog.SENSEVOICE, SpeechModelCatalog.PARAFORMER, SpeechModelCatalog.XASR,
-        SpeechModelCatalog.ZIPFORMER, SpeechModelCatalog.ZIPFORMER_JA_INT8, SpeechModelCatalog.ZIPFORMER_JA)
+    private val voiceIds = emptyList<String>()
     private val t9Ids = CandidateModelCatalog.NGRAM_TIERS + CandidateModelCatalog.GRAMMAR
 
     /** 向导会管的全部模型；其他（公式手写、释义词典等）保持原样。 */
-    val managedIds: List<String> = voiceIds + BuiltinModelCatalog.SPEAKER_MODEL + t9Ids + HANDWRITING
+    val managedIds: List<String> = voiceIds + t9Ids + HANDWRITING
 
     /** 白话名字。 */
     fun title(id: String): String = when (id) {
-        SpeechModelCatalog.SENSEVOICE -> "语音识别：停顿后出字"
-        SpeechModelCatalog.PARAFORMER -> "语音识别：边说边出字"
-        SpeechModelCatalog.XASR -> "整句定稿(中文)"
-        SpeechModelCatalog.ZIPFORMER -> "旧版中文边说边出字"
-        SpeechModelCatalog.ZIPFORMER_JA_INT8, SpeechModelCatalog.ZIPFORMER_JA -> "日语专用语音模型"
-        BuiltinModelCatalog.SPEAKER_MODEL -> "字幕：说话人识别"
         CandidateModelCatalog.NGRAM -> "整句模型（完整版）"
         CandidateModelCatalog.NGRAM_SMALL -> "整句模型（精简版）"
         CandidateModelCatalog.NGRAM_LITE -> "整句模型（轻量版）"
@@ -247,13 +239,9 @@ object SetupGuidePlanner {
     }
 
     fun suggest(facts: SetupFacts): SetupAnswers = SetupAnswers(
-        voice = when {
-            !facts.sttEnabled -> VoiceUse.NEVER
-            facts.streamingVoice && facts.tier != DeviceModelTier.LIGHT -> VoiceUse.OFTEN
-            else -> VoiceUse.SOMETIMES
-        },
+        voice = VoiceUse.NEVER,
         t9 = facts.usesT9,
-        caption = facts.usesCaption,
+        caption = false,
         typing = facts.typing,
         keyboard = facts.keyboard,
         doublePinyin = facts.doublePinyin ?: facts.doublePinyinChoices.firstOrNull()?.id ?: SetupAnswers.FLYPY,
@@ -261,9 +249,6 @@ object SetupGuidePlanner {
         memorySaver = facts.memorySaver,
         candidateRightKey = facts.candidateRightKey,
     )
-
-    /** 有内存焦虑时语音模型空闲多久卸掉：和低配档一样 1 分钟。 */
-    const val SAVER_VOICE_IDLE_MINUTES = 1
 
     /**
      * 有内存焦虑时还能关的功能，按省得多少排（数取「性能与省电」代价表，作者平板，大多是估算）：
@@ -300,9 +285,9 @@ object SetupGuidePlanner {
     /** 这种打法能用的键盘：全拼、双拼有 26 键、14 键、九键（只有 26 键的双拼除外）；五笔只问打法，不问键盘。 */
     fun keyboards(facts: SetupFacts, answers: SetupAnswers): List<KeyboardWay> {
         val choices = when (answers.typing) {
-            TypingWay.FULL_PINYIN -> listOf(KeyboardWay.QWERTY, KeyboardWay.K14, KeyboardWay.T9)
+            TypingWay.FULL_PINYIN -> listOf(KeyboardWay.QWERTY, KeyboardWay.T9)
             TypingWay.DOUBLE_PINYIN -> if (facts.doublePinyinChoices.firstOrNull { it.id == answers.doublePinyin }?.lettersOnly == true)
-                listOf(KeyboardWay.QWERTY) else listOf(KeyboardWay.QWERTY, KeyboardWay.K14, KeyboardWay.T9)
+                listOf(KeyboardWay.QWERTY) else listOf(KeyboardWay.QWERTY, KeyboardWay.T9)
             TypingWay.WUBI, TypingWay.KEEP -> emptyList()
         }
         return if (choices.isNotEmpty() && facts.keyboard == KeyboardWay.KEEP) choices + KeyboardWay.KEEP else choices
@@ -315,14 +300,12 @@ object SetupGuidePlanner {
     /** 打法 × 键盘对应的方案；[KeyboardWay.KEEP] 不切。双拼的 14 键版本是组合配置，双拼和中文14键都开着时自动有。 */
     internal fun schemaFor(typing: TypingWay, doublePinyin: String, keyboard: KeyboardWay): String? = when (typing) {
         TypingWay.FULL_PINYIN -> when (keyboard) {
-            KeyboardWay.QWERTY -> FULL_PINYIN
-            KeyboardWay.K14 -> K14
+            KeyboardWay.QWERTY, KeyboardWay.K14 -> FULL_PINYIN
             KeyboardWay.T9 -> T9
             KeyboardWay.KEEP -> null
         }
         TypingWay.DOUBLE_PINYIN -> when (keyboard) {
-            KeyboardWay.QWERTY -> doublePinyin
-            KeyboardWay.K14 -> doublePinyin + K14_SUFFIX
+            KeyboardWay.QWERTY, KeyboardWay.K14 -> doublePinyin
             KeyboardWay.T9 -> doublePinyin + T9_SUFFIX
             KeyboardWay.KEEP -> null
         }
@@ -385,7 +368,6 @@ object SetupGuidePlanner {
         // 要用的布局不在方案栏里就打开：中文14键（双拼的 14 键版本也靠它）、九键、双拼的九键版本。
         val enable = buildList {
             if (switchTo == null) return@buildList
-            if (keyboard == KeyboardWay.K14) add(K14)
             if (switchTo != showDoublePinyin && switchTo !in wubiIds && !switchTo.endsWith(K14_SUFFIX) && switchTo !in this) add(switchTo)
         }
         when {
@@ -433,27 +415,10 @@ object SetupGuidePlanner {
         val free = facts.freeBytes
         val tight = free != null && free < TIGHT_FREE
         val veryTight = free != null && free < VERY_TIGHT_FREE
-        val light = facts.tier == DeviceModelTier.LIGHT
         val saver = answers.memorySaver
         val turnOff = if (!saver) emptyList() else facts.memoryExtras.filter { it.id in answers.memoryOff }
         val notes = mutableListOf<String>()
         fun available(id: String) = id in facts.installed || id in facts.inPackage
-
-        // 语音：说完出字（SenseVoice，错字约为单独边说边出字的一半、带标点）是默认；
-        // 边说边出字要再加 226 MB，并且说话时两个模型一起跑，入门机型和空间紧张时不推荐。
-        val voiceNeeded = answers.voice != VoiceUse.NEVER || answers.caption
-        // 字幕只用说完出字时一整句一下子冒出来，看的人跟不上，所以用字幕也配边说边出字。
-        var streaming = voiceNeeded && !light && !tight && !saver && (answers.voice == VoiceUse.OFTEN || answers.caption)
-        // 整句精修（X-ASR，136 MB）：不再主动推荐下载。11-01 的「8.5% → 5.5%」是电脑外放给平板听、多半靠网络录音拉开的；
-        // 用户本人在平板上实际说话 X-ASR 明显不如 SenseVoice（2026-11-22），整句定稿默认改回 SenseVoice，X-ASR 要在语音页自己选。
-        // 已经下好的留着（可能选着它），空间极紧或有内存焦虑才删，以后在语音设置里还能下。
-        var xasr = answers.voice != VoiceUse.NEVER && !saver &&
-            SpeechModelCatalog.XASR in facts.installed && !veryTight
-        if (answers.voice == VoiceUse.OFTEN && !streaming) notes += when {
-            light -> "这台${facts.device}${memoryText(facts.memoryBytes)}。同时运行两个语音模型可能卡顿，建议先用「停顿后出字」。"
-            saver && !tight -> "已选择优先节省内存，先用「停顿后出字」可少占 226 MB。"
-            else -> "${facts.device}剩余空间不到 3 GB，先用「停顿后出字」可少占 226 MB。"
-        }
 
         // 整句模型：完整 198 MB、精简 49 MB、小 24 MB。已经有哪一档就留哪一档。
         // 全拼选了九键就是用九键，“用九键打字吗”那题不再问。用拼音打中文就要它：26 键全拼、双拼的整句也用。
@@ -473,31 +438,17 @@ object SetupGuidePlanner {
 
         fun needed(): List<String> = buildList {
             add(HANDWRITING)
-            if (voiceNeeded) add(SpeechModelCatalog.SENSEVOICE)
-            if (streaming) add(SpeechModelCatalog.PARAFORMER)
-            if (xasr) add(SpeechModelCatalog.XASR)
-            if (voiceNeeded && facts.japanese) {
-                // 日语已经单独选了模型就留着；SenseVoice 本身也能听日语。
-                listOf(SpeechModelCatalog.ZIPFORMER_JA_INT8, SpeechModelCatalog.ZIPFORMER_JA)
-                    .filter { it in facts.installed }.forEach(::add)
-            }
-            if (answers.caption) add(BuiltinModelCatalog.SPEAKER_MODEL)
             t9Model?.let(::add)
         }
         fun downloadBytes() = needed().filterNot(::available).sumOf { facts.sizes[it] ?: 0L }
 
-        // 要下载的放不下：按“少了影响最小”的顺序换成更省空间的。
+        // 要下载的放不下：整句完整版换成轻量版。
         if (free != null) {
-            val steps = listOf(
-                { if (xasr) { xasr = false; true } else false },
-                { if (streaming && !available(SpeechModelCatalog.PARAFORMER)) { streaming = false; true } else false },
-                { if (t9Model == CandidateModelCatalog.NGRAM && !available(CandidateModelCatalog.NGRAM)) {
-                    t9Model = CandidateModelCatalog.NGRAM_LITE; true } else false },
-            )
             var downgraded = false
-            for (step in steps) {
-                if (free - downloadBytes() >= RESERVE_AFTER_DOWNLOAD) break
-                if (step()) downgraded = true
+            if (free - downloadBytes() < RESERVE_AFTER_DOWNLOAD &&
+                t9Model == CandidateModelCatalog.NGRAM && !available(CandidateModelCatalog.NGRAM)) {
+                t9Model = CandidateModelCatalog.NGRAM_LITE
+                downgraded = true
             }
             if (downgraded) notes += "${facts.device}剩余空间只有 ${gbText(free)}，选了更省空间的搭配。"
         }
@@ -509,12 +460,12 @@ object SetupGuidePlanner {
                 id in facts.inPackage -> SetupSource.IN_PACKAGE
                 else -> SetupSource.DOWNLOAD
             }
-            SetupItem(id, title(id), keepReason(id, facts, answers, streaming), facts.installed[id] ?: facts.sizes[id] ?: 0L,
+            SetupItem(id, title(id), keepReason(id), facts.installed[id] ?: facts.sizes[id] ?: 0L,
                 source, modelName(id))
         }
         val remove = managedIds.filter { it !in keepIds && available(it) }.map { id ->
             val onPhone = id in facts.installed
-            SetupItem(id, title(id), saverReason(id, answers, voiceNeeded, t9Model) ?: removeReason(id, facts, answers, streaming, t9Model),
+            SetupItem(id, title(id), saverReason(id, answers, t9Model) ?: removeReason(id, t9Model),
                 if (onPhone) facts.installed.getValue(id) else facts.sizes[id] ?: 0L,
                 if (onPhone) SetupSource.ON_PHONE else SetupSource.IN_PACKAGE, modelName(id))
         }
@@ -537,32 +488,14 @@ object SetupGuidePlanner {
         if (facts.inPackage.isNotEmpty() && remove.isNotEmpty()) {
             notes += "仅删除已解压的副本，仍可从安装包恢复。"
         }
-        val voiceMode = when {
-            answers.voice == VoiceUse.NEVER -> null
-            streaming -> SpeechModelCatalog.TWO_PASS
-            else -> SpeechModelCatalog.SENSEVOICE
-        }
-        // 有内存焦虑：语音空闲 1 分钟就从内存卸掉（性能与省电里同一项）。不用语音、也不用字幕时没有模型可卸，不改。
-        val voiceIdle = SAVER_VOICE_IDLE_MINUTES.takeIf { saver && voiceNeeded }
-        if (voiceIdle != null) notes += "语音模型将在空闲 $voiceIdle 分钟后卸载，下次使用时需重新加载。"
         if (turnOff.isNotEmpty()) notes += "关掉${turnOff.joinToString("、") { it.title }}" +
             (turnOff.mapNotNull { it.memoryMb }.sum().takeIf { it >= 1 }?.let { "，按「性能与省电」里的表约省 ${it.roundToInt()} MB 内存" } ?: "") +
             "。以后想开，在设置里各自的开关打开。"
-        return SetupPlan(answers, answers.voice != VoiceUse.NEVER, voiceMode, t9Model, keep, remove, notes,
-            inputPlan(facts, answers), voiceIdle, turnOff)
+        return SetupPlan(answers, sttEnabled = false, voiceMode = null, t9Model = t9Model, keep = keep,
+            remove = remove, notes = notes, input = inputPlan(facts, answers), voiceIdleMinutes = null, turnOff = turnOff)
     }
 
-    private fun keepReason(id: String, facts: SetupFacts, answers: SetupAnswers, streaming: Boolean): String = when (id) {
-        SpeechModelCatalog.SENSEVOICE -> when {
-            answers.voice == VoiceUse.NEVER -> "用于识别字幕中的语音。"
-            streaming -> "停顿后重新识别整句，修正文字并添加标点。"
-            else -> "停顿后整句出字并自动加标点，支持中文、英语、日语和粤语。"
-        }
-        SpeechModelCatalog.PARAFORMER -> if (answers.voice == VoiceUse.OFTEN) "说话时文字跟着出来。"
-            else "实时生成字幕。"
-        SpeechModelCatalog.XASR -> "已下载并保留。可在语音设置的「说完后」中选它整句定稿。"
-        SpeechModelCatalog.ZIPFORMER_JA_INT8, SpeechModelCatalog.ZIPFORMER_JA -> "保留当前使用的日语识别模型。"
-        BuiltinModelCatalog.SPEAKER_MODEL -> "用于区分字幕中的说话人。"
+    private fun keepReason(id: String): String = when (id) {
         CandidateModelCatalog.NGRAM -> "根据常用表达调整整句候选顺序，支持九键、14 键、26 键和双拼。"
         CandidateModelCatalog.NGRAM_SMALL -> "支持九键、14 键、26 键和双拼，占用约 49 MB。"
         CandidateModelCatalog.NGRAM_LITE -> "支持九键、14 键、26 键和双拼，占用 24 MB。"
@@ -571,36 +504,16 @@ object SetupGuidePlanner {
     }
 
     /** 是因为选了“能省就省”才删的，说这个原因；不是就 null，用原来的说法。 */
-    private fun saverReason(id: String, answers: SetupAnswers, voiceNeeded: Boolean, t9Model: String?): String? {
+    private fun saverReason(id: String, answers: SetupAnswers, t9Model: String?): String? {
         if (!answers.memorySaver) return null
         return when (id) {
-            SpeechModelCatalog.PARAFORMER -> "优先节省内存：先用「停顿后出字」。以后可在语音设置中再下载边说边出字的模型。".takeIf { voiceNeeded }
-            SpeechModelCatalog.XASR -> "优先节省内存：移除整句定稿模型（136 MB）。可在语音设置中重新下载。"
-                .takeIf { answers.voice != VoiceUse.NEVER }
             CandidateModelCatalog.NGRAM, CandidateModelCatalog.NGRAM_SMALL ->
                 "优先节省内存：改用轻量版整句模型（24 MB）。".takeIf { t9Model == CandidateModelCatalog.NGRAM_LITE }
             else -> null
         }
     }
 
-    private fun removeReason(id: String, facts: SetupFacts, answers: SetupAnswers, streaming: Boolean,
-        t9Model: String?): String = when (id) {
-        SpeechModelCatalog.SENSEVOICE -> "语音输入和字幕均未启用。"
-        SpeechModelCatalog.PARAFORMER -> if (answers.voice == VoiceUse.NEVER && !answers.caption) "语音输入和字幕均未启用。"
-            else "「停顿后出字」用不到此模型。"
-        SpeechModelCatalog.XASR -> when {
-            answers.voice == VoiceUse.NEVER && !answers.caption -> "语音输入和字幕均未启用。"
-            answers.voice == VoiceUse.NEVER -> "字幕功能无需此模型。"
-            else -> "剩余空间不足。移除此模型可释放 136 MB，整句定稿照常可用。"
-        }
-        SpeechModelCatalog.ZIPFORMER -> if (answers.voice == VoiceUse.NEVER && !answers.caption) "语音输入和字幕均未启用。"
-            else "和「边说边出字」模型作用重复。"
-        SpeechModelCatalog.ZIPFORMER_JA_INT8, SpeechModelCatalog.ZIPFORMER_JA -> when {
-            answers.voice == VoiceUse.NEVER && !answers.caption -> "语音输入和字幕均未启用。"
-            facts.japanese -> "日语用「停顿后出字」的模型就能识别。"
-            else -> "未使用日语识别。"
-        }
-        BuiltinModelCatalog.SPEAKER_MODEL -> "未启用字幕。"
+    private fun removeReason(id: String, t9Model: String?): String = when (id) {
         CandidateModelCatalog.NGRAM, CandidateModelCatalog.NGRAM_SMALL, CandidateModelCatalog.NGRAM_LITE ->
             if (t9Model == null) "未使用拼音输入。" else "仅保留所选版本的整句模型。"
         CandidateModelCatalog.GRAMMAR -> if (t9Model == null) "未使用拼音输入。" else "已使用整句模型，无需此模型。"
@@ -609,14 +522,6 @@ object SetupGuidePlanner {
 
     /** 设置页、模型管理里同一个模型的名字，方便对照。 */
     private fun modelName(id: String): String = when (id) {
-        SpeechModelCatalog.SENSEVOICE -> "SenseVoice"
-        SpeechModelCatalog.PARAFORMER -> "Paraformer"
-        SpeechModelCatalog.XASR -> "X-ASR"
-        SpeechModelCatalog.QWEN3_ASR_06B -> "Qwen3-ASR 0.6B"
-        SpeechModelCatalog.ZIPFORMER -> "Zipformer · 中文"
-        SpeechModelCatalog.ZIPFORMER_JA_INT8 -> "Zipformer · 日语轻量"
-        SpeechModelCatalog.ZIPFORMER_JA -> "Zipformer · 日语原版"
-        BuiltinModelCatalog.SPEAKER_MODEL -> "声纹模型"
         CandidateModelCatalog.NGRAM -> "整句模型（完整版）"
         CandidateModelCatalog.NGRAM_SMALL -> "整句模型（精简版）"
         CandidateModelCatalog.NGRAM_LITE -> "整句模型（轻量版）"
@@ -627,11 +532,8 @@ object SetupGuidePlanner {
 
     fun mbText(bytes: Long): String = "${(bytes + 524_288) / 1_048_576} MB"
 
-    /** 模型属于哪一类，完成页说「语音、手写模型正在下载」用。 */
+    /** 模型属于哪一类，完成页说「手写、整句模型正在下载」用。 */
     fun kind(id: String): String = when (id) {
-        SpeechModelCatalog.SENSEVOICE, SpeechModelCatalog.PARAFORMER, SpeechModelCatalog.XASR, SpeechModelCatalog.QWEN3_ASR_06B, SpeechModelCatalog.ZIPFORMER,
-        SpeechModelCatalog.ZIPFORMER_JA_INT8, SpeechModelCatalog.ZIPFORMER_JA -> "语音"
-        BuiltinModelCatalog.SPEAKER_MODEL -> "字幕"
         CandidateModelCatalog.NGRAM, CandidateModelCatalog.NGRAM_SMALL, CandidateModelCatalog.NGRAM_LITE, CandidateModelCatalog.GRAMMAR -> "整句"
         HANDWRITING -> "手写"
         else -> ""

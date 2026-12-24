@@ -1,7 +1,7 @@
 package com.kingzcheung.xime.glide
 
-import com.kingzcheung.xime.speech.WordLanguageModel
-import com.kingzcheung.xime.speech.WordNgram
+import com.kingzcheung.xime.lm.WordLanguageModel
+import com.kingzcheung.xime.lm.WordNgram
 import java.io.File
 
 /**

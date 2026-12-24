@@ -1,7 +1,6 @@
 package com.kingzcheung.xime
 
 import android.content.Intent
-import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -10,7 +9,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -44,7 +42,6 @@ import com.kingzcheung.xime.ui.settings.SettingsScreen
 import com.kingzcheung.xime.ui.settings.SettingsNavigationRequest
 import com.kingzcheung.xime.ui.settings.SetupWizardScreen
 import com.kingzcheung.xime.ui.theme.XimeTheme
-import com.kingzcheung.xime.util.PermissionHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,8 +75,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "MainActivity"
         private const val ACTION_STYLUS_HANDWRITING_SETTINGS = "android.view.inputmethod.action.STYLUS_HANDWRITING_SETTINGS"
-        /** A real permission dialog takes the user longer than this to answer. */
-        private const val NO_DIALOG_MS = 500L
 
         /** 插件面板「设置」：直接进插件设置页，不经过详情页（11-03 要点两次设置）。 */
         const val EXTRA_OPEN_PLUGIN_SETTINGS = "open_plugin_settings"
@@ -139,34 +134,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
     
-    private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        // Denied at once with no dialog: refused before with "don't ask again" (or twice on Android 11+). The
-        // system will never ask again, so the only way left is the app's settings page; the user is sent there.
-        val noDialog = !isGranted && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) &&
-            android.os.SystemClock.uptimeMillis() - permissionAskedAt < NO_DIALOG_MS
-        if (noDialog) {
-            PermissionHelper.onSentToAppSettings()
-            com.kingzcheung.xime.ui.i18n.UiToast.makeText(this, "麦克风权限之前被拒绝过，请在设置的「权限」里允许麦克风", Toast.LENGTH_LONG).show()
-            try {
-                // Its own task: finishAndRemoveTask below must not take the settings page with it.
-                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.fromParts("package", packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) { Log.w(TAG, "App settings page unavailable", e) }
-        } else {
-            PermissionHelper.onRecordAudioResult(isGranted)
-            if (isGranted) {
-                com.kingzcheung.xime.ui.i18n.UiToast.makeText(this, "麦克风权限已授权", Toast.LENGTH_SHORT).show()
-            } else {
-                com.kingzcheung.xime.ui.i18n.UiToast.makeText(this, "麦克风权限被拒绝，无法使用语音输入", Toast.LENGTH_SHORT).show()
-            }
-        }
-        finishAndRemoveTask()
-    }
-    /** When the permission request started; a denial faster than this came without a dialog. */
-    private var permissionAskedAt = 0L
-    
     private val prewarmScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     
     private fun prewarmKeyboardConfig() {
@@ -191,19 +158,6 @@ class MainActivity : ComponentActivity() {
 
         handleSharedIntent(intent)
         com.kingzcheung.xime.platform.ImeEnableRecovery.handleRestoreShortcut(this, intent)
-        
-        val requestPermission = intent?.getStringExtra("request_permission")
-        if (requestPermission == PermissionHelper.PERMISSION_RECORD_AUDIO) {
-            if (!PermissionHelper.hasRecordAudioPermission(this)) {
-                permissionAskedAt = android.os.SystemClock.uptimeMillis()
-                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            } else {
-                PermissionHelper.onRecordAudioResult(true)
-                com.kingzcheung.xime.ui.i18n.UiToast.makeText(this, "麦克风权限已授权", Toast.LENGTH_SHORT).show()
-                finishAndRemoveTask()
-            }
-            return
-        }
         
         val openFragment = intent?.getStringExtra("open_fragment")
             ?: if (intent?.action == ACTION_STYLUS_HANDWRITING_SETTINGS) {
@@ -383,6 +337,13 @@ class MainActivity : ComponentActivity() {
                             this@MainActivity,
                             "插件「${result.pluginInfo?.name}」已装好，还没打开：到「设置 → 插件」看过再打开",
                             Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+                is ImportManager.ImportResult.LangPack -> {
+                    launch(Dispatchers.Main) {
+                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                            this@MainActivity, result.message, Toast.LENGTH_LONG
                         ).show()
                     }
                 }

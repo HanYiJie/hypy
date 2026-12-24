@@ -162,7 +162,7 @@ internal fun CandidateToolbarSample(modifier: Modifier = Modifier) {
     Box(modifier) {
         SampleStrip(look) {
             Box(Modifier.width(40.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.cyime_toolbar_mark), contentDescription = null, tint = look.text,
+                Icon(painterResource(R.drawable.hypy_launcher_bare), contentDescription = null, tint = look.text,
                     modifier = Modifier.size(20.dp))
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly,

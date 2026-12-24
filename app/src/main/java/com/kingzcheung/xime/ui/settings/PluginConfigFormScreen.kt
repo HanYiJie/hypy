@@ -296,12 +296,10 @@ fun PluginConfigFormScreen(
                     }
                 } else if (entryHint != null) item { SettingsNote(entryHint) }
                 // 字幕插件：字幕的设置在宿主里（11-05 从 语音转文本 › 字幕 整组搬来），插件开着才显示。
-                if (pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID && pluginEnabled) item { CaptionSettingsSection() }
                 // 翻译、AI 改写、AI 回复：合成一份接口设置时留下的旧的几份，可以换上（12-14）
                 if (pluginId in com.kingzcheung.xime.plugin.SharedAiConnection.PLUGINS) item {
                     KeptAiConnectionSection(configStore) { connectionRevision++ }
                 }
-                if (pluginId == com.kingzcheung.xime.transcribe.TranscribePlugin.ID && pluginEnabled) item { TranscribePluginSection() }
                 groupedFields.forEach { (section, sectionFields) ->
                     item {
                         // 换上留着的接口设置后，输入框重读存着的值
@@ -632,9 +630,7 @@ private fun UiNodeEditor(
                 Text(if (buttonBusy) "处理中…" else field.label ?: "")
             }
             val result = buttonResult
-            // 下载模型的按钮：结果就是下面每个模型的状态（下载中带进度条），插件那句「进度在『扩展 › 模型』」不再显示
-            if (showTranslateModels) OfflineTranslateModelRows()
-            else if (!buttonBusy && result != null) {
+            if (!buttonBusy && result != null) {
                 Text(
                     text = if (result.isEmpty()) "结果：成功" else "结果：$result",
                     style = MaterialTheme.typography.bodyMedium,
@@ -653,6 +649,5 @@ internal fun pluginButtonShowsTranslateModels(pluginId: String, action: String?)
 
 internal const val TRANSLATE_PLUGIN_ID = "com.kingzcheung.xime.plugin.translate"
 
-/** 插件自己没有设置项、设置由宿主画在插件页里的插件（字幕的开关）。 */
-internal fun hasHostSettings(pluginId: String): Boolean =
-    pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID || pluginId == com.kingzcheung.xime.transcribe.TranscribePlugin.ID
+/** 宿主不再为字幕/转写画专用设置页。 */
+internal fun hasHostSettings(@Suppress("UNUSED_PARAMETER") pluginId: String): Boolean = false

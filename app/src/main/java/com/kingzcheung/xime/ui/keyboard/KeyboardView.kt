@@ -134,7 +134,6 @@ import com.kingzcheung.xime.ui.theme.CyMotion
 import com.kingzcheung.xime.ui.theme.keyboardBackground
 import com.kingzcheung.xime.ui.theme.cySwapFadeIn
 import com.kingzcheung.xime.util.FileLogger
-import com.kingzcheung.xime.util.PermissionHelper
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import kotlin.math.abs
@@ -244,8 +243,6 @@ fun KeyboardView(
     glideCandidatePreview: State<String> = remember { mutableStateOf("") },
     glideRimePreview: State<RimeProcessResult?> = remember { mutableStateOf(null) },
     glideEnglishPreview: State<GlideEnglishPreview?> = remember { mutableStateOf(null) },
-    voiceAmplitudeState: State<Float> = remember { mutableFloatStateOf(0f) },
-    voiceSpectrumState: State<FloatArray> = remember { mutableStateOf(FloatArray(16)) },
     /**
      * 非按键交互（符号/表情面板、菜单栏、候选栏按钮等）的振动钩子。
      * 按键本身的反馈走 onKeyPressDown 回调（服务层 FeedbackManager），
@@ -491,12 +488,7 @@ fun KeyboardView(
     val floatingBottomClearance = remember(state.isFloatingMode) { mutableFloatStateOf(0f) }
     // 上拉变悬浮后接着跟手：换模式时这一层不变，由它接着读手指。
     val undockFollow = remember { KeyboardUndockFollow() }
-    // 键缝动效的语音音量条：只交给光层一个取音量的函数，音量在光层里读，变了不重组键盘。没在听时是 0。
-    val gapLightListening = androidx.compose.runtime.rememberUpdatedState(
-        state.voiceRecognitionState == com.kingzcheung.xime.speech.RecognitionState.LISTENING)
-    val gapLightVoice: () -> Float = remember(voiceAmplitudeState) {
-        { if (gapLightListening.value) microphoneLevel(voiceAmplitudeState.value) else 0f }
-    }
+    val gapLightVoice: () -> Float = remember { { 0f } }
     val inlineMotionScope = rememberCoroutineScope()
     val inlineEditor = remember(state.inputSessionId) { InlineQuickActionEditor(inlineMotionScope) }
     var showInlineSaveHint by remember(state.inputSessionId) { mutableStateOf(false) }
@@ -517,11 +509,8 @@ fun KeyboardView(
         ?: SettingsPreferences.punctuationFullWidth(androidx.compose.ui.platform.LocalContext.current, true))
     // 打开了「跟随全角半角」的字母键角标按它换写法（KeysConfigHelper.getKeyGesture）；在画键之前更新。
     com.kingzcheung.xime.settings.KeysConfigHelper.cornerFullWidth = punctuationFull
-    // 按住空格说话滑到右上角锁定：空格和键区右上角浮出的锁按钮共用这一份状态（SpaceVoiceLock）。
-    val spaceVoiceLock = remember { SpaceVoiceLockState() }
     CompositionLocalProvider(
         LocalInlineQuickActionEditor provides inlineEditor,
-        LocalSpaceVoiceLock provides spaceVoiceLock,
         LocalKeyGapLightVoice provides gapLightVoice,
         LocalKeyboardUndockFollow provides undockFollow,
         LocalKeyboardResizeOpacityEditing provides opacityEditingState.takeIf { resizeActive },
@@ -581,19 +570,12 @@ fun KeyboardView(
             onCursorMoveVertical = callbacks.onCursorMoveVertical,
             // 进入移光标时键盘不压淡、不盖字（用户 11-15：遮罩把键缝动效挡住了）；提示写在空格自己上面（SpaceKeyButton）。
             onCursorModeChange = { if (it) callbacks.onPreeditCursorMove?.invoke("preedit_cursor:0") },
-            onVoiceModeChange = callbacks.onVoiceModeChange,
-            onVoiceToggle = callbacks.onVoiceStickyToggle,
-            onVoiceHoldEnd = callbacks.onVoiceHoldEnd,
-            onVoiceHoldCancel = callbacks.onVoiceHoldCancel,
-            isSttEnabled = state.isSttEnabled,
             schemas = com.kingzcheung.xime.settings.InputModes.available(state.schemas),
             currentInputModeId = com.kingzcheung.xime.settings.InputModes.selectedId(state.currentSchemaId, state.isAsciiMode),
             fieldNativeModeId = state.currentSchemaId.takeIf { state.isAddressField },
             onSwitchSchema = callbacks.onSwitchSchema,
             onCommitText = callbacks.onCommitText,
             onCommitExactText = callbacks.onCommitExactText,
-            isVoiceMode = state.isVoiceMode,
-            voiceSticky = state.voiceSticky,
         ),
     ) {
     // 调节态的坐标宿主。Service 在“悬浮 + 调节”时把这一层扩成整个可用 IME 区域；
@@ -1289,10 +1271,6 @@ fun KeyboardView(
                         // 打开时落在排在最前的分组（没有分组就是「全部」）；常用语开着时点它收起，剪贴板开着时点它切到常用语（#874）。
                         viewModel.toggleOverlay(OverlayRoute.Clipboard(0, phrases = true))
                     })
-                    ToolbarButton.OCR -> ({
-                        com.kingzcheung.xime.ocr.OcrGallerySelection.uri.value = null
-                        viewModel.toggleOverlay(OverlayRoute.Ocr)
-                    })
                     ToolbarButton.SCHEMA -> ({ viewModel.toggleOverlay(OverlayRoute.SchemaList) })
                     ToolbarButton.SYMBOL -> ({ viewModel.toggleOverlay(OverlayRoute.Symbol) })
                     ToolbarButton.FLOAT -> ({ viewModel.closeOverlay(); callbacks.onKeyboardResize?.invoke() })
@@ -1305,17 +1283,11 @@ fun KeyboardView(
                     })
                     ToolbarButton.EDIT -> ({ viewModel.toggleOverlay(OverlayRoute.Edit) })
                     ToolbarButton.SETTINGS -> ({ callbacks.onSettings?.invoke(); viewModel.closeOverlay() })
-                    // 字幕是独立全屏页面，键盘随之收起，麦克风交给字幕页。没装「字幕」插件就不出现（排列页也不列）。
-                    ToolbarButton.CAPTION -> if (com.kingzcheung.xime.ui.caption.CaptionPlugin.isActive(quickContext))
-                        ({ viewModel.closeOverlay(); com.kingzcheung.xime.ui.caption.CaptionActivity.open(quickContext) }) else return null
-                    ToolbarButton.TRANSCRIBE -> if (com.kingzcheung.xime.transcribe.TranscribePlugin.isActive(quickContext))
-                        ({ viewModel.closeOverlay(); com.kingzcheung.xime.transcribe.TranscribeActivity.open(quickContext) }) else return null
                     ToolbarButton.ARRANGE -> ({ viewModel.showOverlay(OverlayRoute.ToolbarCustomize) })
                     ToolbarButton.TYPO_REPORT -> ({ viewModel.closeOverlay(); callbacks.onTypoReport?.invoke() })
                     ToolbarButton.FEEDBACK_LOG -> ({ viewModel.closeOverlay(); callbacks.onFeedbackLog?.invoke() })
                     // 布局手势开关只在适用的布局出现；排列页用同一规则（[quickAction] 为 null 即不列出）。
-                    ToolbarButton.GLIDE, ToolbarButton.T9_FLICK, ToolbarButton.FOURTEEN_SWIPE,
-                    ToolbarButton.KANA_HINTS, ToolbarButton.FLICK_DISC ->
+                    ToolbarButton.GLIDE, ToolbarButton.T9_FLICK, ToolbarButton.KANA_HINTS, ToolbarButton.FLICK_DISC ->
                         if (item.button.appliesTo(state.inputProfile.layout.kind) &&
                             // 滑行开关：英文 26 键开关英文滑行，中文全拼、双拼 26 键开关中文滑行，九键开关九键滑行；
                             // 12-13：点它就是把当前键盘的「键上滑动」换成滑行（关掉退回角标），不再因别的滑动被占而隐藏。
@@ -1350,19 +1322,6 @@ fun KeyboardView(
                     ToolbarButton.TRADITIONAL -> if (traditionalSwitchApplies) ({
                         inputPreferences.copy(traditionalOutput = !inputPreferences.traditionalOutput).save(quickContext)
                     }) else return null
-                    // 「语音转文本」关着时麦克风入口不出现（工具栏和菜单都是），不再显示一个点了只弹提示的图标。
-                    ToolbarButton.VOICE -> if (!state.isSttEnabled) return null else ({
-                        if (PermissionHelper.hasRecordAudioPermission(quickContext)) {
-                            if (!state.isVoiceMode) {
-                                if (keyboardState is KeyboardLayoutState.T9Pinyin) callbacks.onT9SwitchAway?.invoke()
-                                else callbacks.onCommitCandidateBeforeModeChange?.invoke()
-                            }
-                            callbacks.onVoiceStickyToggle?.invoke()
-                        } else {
-                            android.widget.Toast.makeText(quickContext, "需要麦克风权限才能使用语音输入", android.widget.Toast.LENGTH_SHORT).show()
-                            PermissionHelper.requestRecordAudioPermission(quickContext)
-                        }
-                    })
                 }
                 is ToolbarButtonItem.Plugin -> ({
                     if (item.action == "open_panel") {
@@ -1397,13 +1356,11 @@ fun KeyboardView(
                 ToolbarButton.EMOJI -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Emoji
                 ToolbarButton.CLIPBOARD -> ((page as? KeyboardPage.Overlay)?.route as? OverlayRoute.Clipboard)?.phrases == false
                 ToolbarButton.PHRASES -> ((page as? KeyboardPage.Overlay)?.route as? OverlayRoute.Clipboard)?.phrases == true
-                ToolbarButton.OCR -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Ocr
                 ToolbarButton.SYMBOL -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Symbol
                 ToolbarButton.SCHEMA -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.SchemaList
                 // 表情、剪贴板等面板盖住手写板时只亮面板那个按钮（#185）
                 ToolbarButton.HANDWRITING_LOOKUP -> handwritingToolbarActive(page,
                     state.isHandwritingMode || viewModel.hasTemporaryHandwriting)
-                ToolbarButton.VOICE -> state.voiceSticky
                 ToolbarButton.SOUND -> quickToggles.sound || quickToggles.vibration
                 ToolbarButton.FLOATING -> state.isFloatingMode
                 ToolbarButton.ONE_HANDED -> oneHandedMenuActive(state, screenW, inputPreferences.splitKeyboardEnabled &&
@@ -1587,19 +1544,8 @@ fun KeyboardView(
                 }
             }
 
-            if (state.showQuickSendForm && state.ocrDraft) {
-                val ocrContext = LocalContext.current
-                com.kingzcheung.xime.ocr.OcrReviewEditor(
-                    text = state.quickSendEditingItemText, textColor = keyTextColor, background = keyBgColor, accent = accentColor,
-                    onFocus = { callbacks.onQuickSendFormFocusChange?.invoke(it) },
-                    onSave = { text ->
-                        val result = com.kingzcheung.xime.ocr.saveOcrDraft(ocrContext, text)
-                        if (result == ClipboardDraftSaveResult.ACCEPTED) callbacks.onHideQuickSendForm?.invoke()
-                        else QuickSendFormEditTextHolder.editText?.error = result.errorMessage
-                    },
-                    onCancel = { callbacks.onHideQuickSendForm?.invoke(); viewModel.closeOverlay() },
-                    onRetake = { callbacks.onHideQuickSendForm?.invoke(); viewModel.showOverlay(OverlayRoute.Ocr) },
-                )
+            if (false && state.showQuickSendForm) {
+                callbacks.onHideQuickSendForm?.invoke()
             } else if (state.showQuickSendForm && state.kaomojiDraft) {
                 val kaomojiContext = LocalContext.current
                 QuickSendFormArea(
@@ -1711,7 +1657,7 @@ fun KeyboardView(
                         callbacks.onToolPanelAction?.invoke(com.kingzcheung.xime.service.toolPanelSelectAction(key, option))
                     },
                     onSwap = { swap?.key?.let { callbacks.onToolPanelAction?.invoke(it) } },
-                    downloadProgress = state.toolPanelDownloadProgress,
+                    downloadProgress = null,
                 )
             } else if (state.toolPanelVisible && state.toolPanelDisplay != "PASSIVE") {
                 ToolPanel(
@@ -2077,7 +2023,7 @@ fun KeyboardView(
                     viewModel.hasTemporaryHandwriting)
                     CandidateBarState.Idle
                     // 手写页、语音常驻时不出刚复制的内容，但刚到的短信验证码照样出：验证码在哪种键盘上都要能点（12-08）。
-                    else if (candidateBarState is CandidateBarState.ClipboardDisplay && (state.voiceSticky || state.isHandwritingMode))
+                    else if (candidateBarState is CandidateBarState.ClipboardDisplay && state.isHandwritingMode)
                         CandidateBarState.smsCodeOnly(candidateBarState)
                     else if (holdingBar) previousBar!! else candidateBarState,
                 glidePreviewText = glideCandidatePreview.value,
@@ -2100,11 +2046,6 @@ fun KeyboardView(
                 showNumberLabels = hardwareKeyboardConnected && !state.isAsciiMode && cs.pendingEnglishText.isEmpty() &&
                     !showHandwritingCandidates && !expandedDataMode,
                 isFloatingMode = state.isFloatingMode,
-                isVoiceSticky = state.voiceSticky,
-                voiceAmplitude = voiceAmplitudeState.value,
-                voiceSpectrum = voiceSpectrumState.value,
-                voiceRecognitionState = state.voiceRecognitionState,
-                voicePluginName = state.voicePluginName,
                 toolbarActions = toolbarQuickActions,
                 visuals = CandidateBarVisuals(
                     backgroundColor = Color.Transparent,
@@ -3024,25 +2965,6 @@ fun KeyboardView(
                         // Stroke is handled via keyboardState within FULL for now
                     }
 
-                    MainType.VOICE -> {
-                        VoiceKeyboardLayout(
-                            keyBackgroundColor = keyBgColor,
-                            keyTextColor = keyTextColor,
-                            specialKeyBackgroundColor = specialKeyBgColor,
-                            keyboardBackgroundColor = keyboardBgColor,
-                            modifier = Modifier.weight(1f),
-                            isDarkTheme = state.isDarkTheme,
-                            themeId = state.themeId,
-                            bottomActive = state.voiceBottomActive,
-                            leftActive = state.voiceLeftActive,
-                            rightActive = state.voiceRightActive,
-                            pluginName = state.voicePluginName,
-                            recognitionState = state.voiceRecognitionState,
-                            recognizedText = state.voiceRecognizedText,
-                            amplitude = voiceAmplitudeState.value,
-                            spectrum = voiceSpectrumState.value
-                        )
-                    }
                 }
             }
 
@@ -3170,15 +3092,13 @@ fun KeyboardView(
                     }
                 }
             }
-            // 按住空格说话时键区右上角浮出的锁按钮（SpaceVoiceLock）：最上面一层，不接触摸、不占布局。
-            SpaceVoiceLockLayer(spaceVoiceLock, accentColor, keyBgColor, Modifier.matchParentSize().zIndex(30f))
             }
             // 横条和快捷按钮共用卡片底部，系统导航区仍由宿主避让。
             if (state.bottomRowDp > 0) {
                 // 外壳单独一个函数（KeyboardBottomRowHost）：写在这个大 lambda 里会让它在正式包里超过 256 个寄存器（R8 会写错指令，见 proguard-rules.pro）。
                 // 这一排的按钮就地算，不留成整段都活着的局部变量（省寄存器）。
                 KeyboardBottomRowHost(state, inlineEditor, state.bottomButtons.mapNotNull(::quickAction), candidateTextColor, dividerColor, accentColor,
-                    candidateSelectedTextColor, keyBgColor, voiceAmplitudeState, callbacks)
+                    candidateSelectedTextColor, keyBgColor, callbacks)
             }
 
             val configuration = LocalConfiguration.current
@@ -3187,7 +3107,6 @@ fun KeyboardView(
 
         // 下面三块盖在键盘上的提示（语音没起来、方案还在加载、正在加载词库）各自是单独的函数：写在这个大 lambda 里
         // 它在正式包里会超过 256 个寄存器，R8 会写错指令（见 proguard-rules.pro）。
-        state.voiceNotice?.let { notice -> KeyboardVoiceNoticeLayer(notice, keyTextColor, keyboardBgColor, keyboardContext) }
         state.forgetUndoMessage?.let { message ->
             KeyboardForgetUndoLayer(
                 message,
@@ -3199,13 +3118,13 @@ fun KeyboardView(
         }
         // 轻量版整句模型没装好：不打字时键盘顶上一行进度（12-14 他）。同上，单独一个函数。
         KeyboardSentenceModelNoticeLayer(candidateState, state.inputSessionId,
-            !previewLetterLayout && !inSettingsPreview && !state.isVoiceMode && state.voiceNotice == null && state.forgetUndoMessage == null,
+            !previewLetterLayout && !inSettingsPreview && state.forgetUndoMessage == null,
             keyTextColor, keyboardBgColor, keyboardContext)
 
         // 点了还在部署的方案：这块键盘就是那个方案在加载，和「正在加载词库」同一个样子，好了自动换上。
         // 不再在别的键盘上方挂一行一直转的提示：翻到数字、符号、手写、语音、英文时不显示；点「先不换」留在原来的键盘
         state.schemePreparing?.takeIf {
-            schemePreparingShown(underlyingPage, overlayVisible, state.isVoiceMode, state.isHandwritingMode, state.isAsciiMode)
+            schemePreparingShown(underlyingPage, overlayVisible, false, state.isHandwritingMode, state.isAsciiMode)
         }?.let { name -> KeyboardSchemePreparingLayer(name, keyTextColor, keyboardBgColor, callbacks.onCancelSchemePreparing) }
 
         state.rejectedCommitText?.let { rejected ->
@@ -3284,13 +3203,6 @@ fun KeyboardView(
                         hiddenActions = unusedQuickActions,
                         modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
                     )
-                    is OverlayRoute.Ocr -> com.kingzcheung.xime.ocr.OcrCameraPanel(
-                        active = (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Ocr,
-                        background = keyboardBgColor, textColor = keyTextColor, accent = accentColor,
-                        onClose = { viewModel.closeOverlay(); com.kingzcheung.xime.ocr.DocumentOcrActivity.finishHost() },
-                        onConfirmed = { callbacks.onReviewOcrText?.invoke(it) },
-                        modifier = Modifier.fillMaxSize().padding(bottom = renderedBottomPaddingDp.dp),
-                    )
                     is OverlayRoute.SchemaList -> SchemaListView(
                         availableSchemas = state.schemas,
                         schemas = com.kingzcheung.xime.settings.InputModes.inCurrentLanguage(state.schemas,
@@ -3341,8 +3253,8 @@ fun KeyboardView(
                             viewModel.closeOverlay()
                             callbacks.onQuickSendEditItem?.invoke(id, text, code)
                         },
-                        onPullRemote = callbacks.onClipboardPullRemote,
-                        pullRemoteAvailable = state.clipboardSyncEnabled,
+                        onPullRemote = null,
+                        pullRemoteAvailable = false,
                         onImageSelect = { image ->
                             callbacks.onClipboardRecordCommitted?.invoke()
                             callbacks.onClipboardImageSelect?.invoke(image)
@@ -3352,13 +3264,9 @@ fun KeyboardView(
                         imagesExpanded = state.clipboardImagesExpanded,
                         onExpandImages = callbacks.onExpandClipboardImages,
                         onCollapseImages = callbacks.onCollapseClipboardImages,
-                        onRecognizeDocument = { viewModel.showOverlay(OverlayRoute.Ocr) },
+                        onRecognizeDocument = null,
                         onOpenSearch = callbacks.onClipboardSearchOpen,
-                        onTranslateText = { text ->
-                            val handler = callbacks.onClipboardTranslate
-                            if (handler != null) handler(text)
-                            else viewModel.pushOverlay(OverlayRoute.ClipboardTranslate(text))
-                        },
+                        onTranslateText = null,
                         phrases = p.route.phrases,
                         // 记录下的小块（他 12-13）：和整条一样按粘贴上屏、听「上屏后自动关闭」，带着原文判断固定/分组的私密上屏。
                         onSelectPart = callbacks.onClipboardPartSelect?.let { select -> { part: String, source: String ->
@@ -3494,29 +3402,6 @@ fun KeyboardView(
                         onConfirmText = { text ->
                             callbacks.onClipboardPartSelect?.invoke(text, p.route.text) ?: callbacks.onCommitText?.invoke(text)
                         },
-                        bottomPaddingDp = renderedBottomPaddingDp,
-                        modifier = panelMaterial.fillMaxWidth().fillMaxHeight()
-                    )
-                    is OverlayRoute.ClipboardTranslate -> ClipboardTranslateView(
-                        text = p.route.text,
-                        backgroundColor = keyboardBgColor,
-                        textColor = keyTextColor,
-                        accentColor = accentColor,
-                        cardBgColor = keyBgColor,
-                        onBack = { viewModel.backFromOverlay() },
-                        onInsert = { translated ->
-                            callbacks.onClipboardRecordCommitted?.invoke()
-                            (callbacks.onCommitExactText ?: callbacks.onCommitText)?.invoke(translated)
-                            if (com.kingzcheung.xime.ui.menubar.clipboardClosesAfterPaste(keyboardContext)) viewModel.leaveClipboard()
-                            else viewModel.backFromOverlay()
-                        },
-                        onCopy = { translated ->
-                            val copy = callbacks.onClipboardTranslateCopy
-                            if (copy != null) copy(translated)
-                            else com.kingzcheung.xime.clipboard.ClipboardManager.getInstance(keyboardContext)
-                                .copyToSystemClipboard(translated)
-                        },
-                        onOpenApiSettings = callbacks.onOpenTranslateSettings,
                         bottomPaddingDp = renderedBottomPaddingDp,
                         modifier = panelMaterial.fillMaxWidth().fillMaxHeight()
                     )
@@ -4081,7 +3966,7 @@ private fun ClipboardSearchResults(
         onRemoveText = onRemoveText, onAddQuick = {}, onSplit = { _, _ -> },
         onImageSelect = { image -> callbacks.onClipboardSearchImageSelect?.invoke(image) },
         onImageShare = { _, _ -> }, onSystemPaste = {}, onPullRemote = null,
-        onTranslateText = callbacks.onClipboardTranslate,
+        onTranslateText = null,
         keepQueryOnDispose = true, liveQuery = query, showControls = showControls,
         onFeedback = { callbacks.onKeyPressDown?.invoke("toolbar") },
         modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -4210,7 +4095,6 @@ private fun KeyboardBottomRowHost(
     accentColor: Color,
     candidateSelectedTextColor: Color,
     keyBgColor: Color,
-    voiceAmplitudeState: State<Float>,
     callbacks: KeyboardCallbacks,
 ) {
     val editingInline = inlineEditor.active
@@ -4228,8 +4112,6 @@ private fun KeyboardBottomRowHost(
                 isDarkTheme = state.isDarkTheme,
                 preeditBackgroundColor = keyBgColor,
             ),
-            voiceAmplitude = voiceAmplitudeState.value,
-            voiceState = state.voiceRecognitionState,
             // 长按两秒拖动换位后保存；这个键盘上没显示的（别的键盘专用、语音关着时的麦克风）按原位置放回。
             onCursorMove = if (LocalKeyboardInputPreferences.current.bottomLiftCursor) callbacks.onCursorMove else null,
             onReorder = if (editingInline) null else callbacks.onUpdateQuickActions?.let { save ->
@@ -4250,24 +4132,6 @@ private fun KeyboardBottomRowHost(
                     }
                 } else Modifier),
         )
-    }
-}
-
-/** 语音没起来时盖在键盘顶上的一行提示；原因是模型没下载或坏了时点它直接打开 设置 → 语音转文本（11-25 用户）。 */
-@Composable
-private fun androidx.compose.foundation.layout.BoxScope.KeyboardVoiceNoticeLayer(
-    notice: String, keyTextColor: Color, keyboardBgColor: Color, keyboardContext: android.content.Context,
-) {
-    val opensSettings = com.kingzcheung.xime.speech.SpeechStartProblems.opensSettings(notice)
-    Box(Modifier.matchParentSize().then(Modifier.zIndex(21f)), contentAlignment = Alignment.TopCenter) {
-        Text(notice, color = keyTextColor, fontSize = 13.sp, maxLines = 3,
-            modifier = Modifier.padding(8.dp).background(keyboardBgColor.copy(alpha = 0.95f), RoundedCornerShape(8.dp))
-                .then(if (opensSettings) Modifier.clickable {
-                    keyboardContext.startActivity(com.kingzcheung.xime.service.settingsActivityIntent(keyboardContext,
-                        com.kingzcheung.xime.ui.settings.SettingsRoutes.SpeechToText))
-                } else Modifier)
-                .padding(horizontal = 12.dp, vertical = 6.dp).testTag("voice-notice"),
-            textDecoration = if (opensSettings) androidx.compose.ui.text.style.TextDecoration.Underline else null)
     }
 }
 

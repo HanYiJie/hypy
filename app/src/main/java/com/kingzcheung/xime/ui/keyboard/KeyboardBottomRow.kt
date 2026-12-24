@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.keyboard.ToolbarAction
 import com.kingzcheung.xime.keyboard.ToolbarButtonItem
-import com.kingzcheung.xime.speech.RecognitionState
 
 /**
  * 画那一排：按钮和工具栏是同一个（[ToolbarActionButton]），按下、开启的底色和玻璃上的字色处理也同一套；
@@ -28,8 +27,6 @@ import com.kingzcheung.xime.speech.RecognitionState
 internal fun KeyboardBottomButtonRow(
     actions: List<ToolbarAction>,
     visuals: CandidateBarVisuals,
-    voiceAmplitude: Float,
-    voiceState: RecognitionState,
     onReorder: ((List<String>) -> Unit)?,
     onCursorMove: ((Int) -> Unit)?,
     modifier: Modifier = Modifier,
@@ -63,7 +60,7 @@ internal fun KeyboardBottomButtonRow(
                     else Modifier.widthIn(max = 48.dp).onGloballyPositioned {
                         buttonBounds[action.item.id] = it.boundsInRoot()
                     }
-                ToolbarActionButton(action, protectedVisuals, protectedVisuals.textColor, voiceAmplitude, voiceState,
+                ToolbarActionButton(action, protectedVisuals, protectedVisuals.textColor,
                     modifier = hit.fillMaxWidth())
             }
         }

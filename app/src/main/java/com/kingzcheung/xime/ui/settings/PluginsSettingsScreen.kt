@@ -101,9 +101,7 @@ fun PluginsSettingsContent(
     onBack: () -> Unit,
     onNavigateToPluginMarket: () -> Unit = {},
     onNavigateToPluginSettings: (String) -> Unit = {},
-    onNavigateToPluginDetail: (String) -> Unit = {},
-    onNavigateToSpeechToText: () -> Unit = {},
-    onNavigateToClipboardSync: () -> Unit = {}
+    onNavigateToPluginDetail: (String) -> Unit = {}
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -136,8 +134,6 @@ fun PluginsSettingsContent(
             onNavigateToPluginMarket = onNavigateToPluginMarket,
             onNavigateToPluginSettings = onNavigateToPluginSettings,
             onNavigateToPluginDetail = onNavigateToPluginDetail,
-            onNavigateToSpeechToText = onNavigateToSpeechToText,
-            onNavigateToClipboardSync = onNavigateToClipboardSync,
         )
     }
 }
@@ -170,8 +166,6 @@ internal fun InstalledPluginsList(
     onNavigateToPluginMarket: () -> Unit = {},
     onNavigateToPluginSettings: (String) -> Unit = {},
     onNavigateToPluginDetail: (String) -> Unit = {},
-    onNavigateToSpeechToText: () -> Unit = {},
-    onNavigateToClipboardSync: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val viewModel: PluginsSettingsViewModel = viewModel()
@@ -241,7 +235,6 @@ internal fun InstalledPluginsList(
                     }
                 }
             } else {
-                val activeAsrPluginId = SettingsPreferences.getSttOnlinePluginId(context)
                 val activeClipboardSyncPluginId = SettingsPreferences.getClipboardSyncPluginId(context)
                 items(uiState.extensions, key = { it.id }) { extension ->
                     ExtensionItem(
@@ -251,15 +244,12 @@ internal fun InstalledPluginsList(
                         viewModel = viewModel,
                         onOpenMarketDetail = { onNavigateToPluginDetail(extension.id) },
                         isActive = when (extension.category) {
-                            PluginCategory.ASR ->
-                                extension.id == activeAsrPluginId
                             PluginCategory.CLIPBOARD_SYNC ->
                                 extension.id == activeClipboardSyncPluginId
                             else -> false
                         },
                         onActivate = when (extension.category) {
-                            // 语音页已改为内置在线接口，不再挑语音插件。
-                            PluginCategory.CLIPBOARD_SYNC -> onNavigateToClipboardSync
+                            PluginCategory.CLIPBOARD_SYNC -> ({})
                             else -> null
                         }
                     )
@@ -458,7 +448,7 @@ private fun ExtensionItem(
                 if (!hostCompatible) {
                     Text(
                         text = "插件和当前版本不兼容，没有加载" +
-                            if (hostRange.isNotEmpty()) "(要求 $hostRange)" else "。请更新 CyIME。",
+                            if (hostRange.isNotEmpty()) "(要求 $hostRange)" else "。请更新 HyPy。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
                     )

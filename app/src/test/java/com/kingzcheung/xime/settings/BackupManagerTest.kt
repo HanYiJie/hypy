@@ -313,6 +313,7 @@ class BackupManagerTest {
             mapOf(
                 "${BackupManager.META_PREFIX}manifest.json" to """{"format":2}""",
                 "${BackupManager.META_PREFIX}settings.json" to """{"dark_mode":{"t":"b","v":true}}""",
+                "${BackupManager.META_PREFIX}prefs/handwriting.json" to """{"formula":{"t":"b","v":true}}""",
                 "${BackupManager.META_PREFIX}prefs/caption_mode.json" to """{"font":{"t":"i","v":2}}""",
                 "${BackupManager.META_PREFIX}files/custom-keyboard-layouts.json" to "[]",
                 "${BackupManager.META_PREFIX}files/learning-profiles/abc.json" to "{}",
@@ -323,7 +324,8 @@ class BackupManagerTest {
         val result = restore(filesDir, bytes)
 
         assertTrue(result.exceptionOrNull()?.toString(), result.isSuccess)
-        assertEquals(setOf("kime_settings", "caption_mode"), restoredPrefs.keys)
+        // caption_mode 已下线：旧备份里的 prefs 丢弃；handwriting 仍恢复
+        assertEquals(setOf("kime_settings", "handwriting"), restoredPrefs.keys)
         assertEquals("[]", File(filesDir, "custom-keyboard-layouts.json").readText())
         assertEquals("{}", File(filesDir, "learning-profiles/abc.json").readText())
         assertEquals("MANIFEST-1", File(filesDir, "rime/rime.userdb/CURRENT").readText())
@@ -371,6 +373,22 @@ class BackupManagerTest {
     }
 
     @Test
+    fun `removed feature prefs are stripped so old backups cannot revive speech or sync`() {
+        val stripped = org.json.JSONObject(
+            BackupManager.stripDeviceState("""{
+                "dark_mode":{"t":"b","v":true},
+                "stt_enabled":{"t":"b","v":true},
+                "stt_online_plugin_id":{"t":"s","v":"online_asr"},
+                "clipboard_sync_enabled":{"t":"b","v":true},
+                "clipboard_sync_pull_interval_s":{"t":"i","v":30},
+                "caption_mode":{"t":"s","v":"on"},
+                "ocr_last_engine":{"t":"s","v":"ppocr"}
+            }""")
+        )
+        assertEquals(setOf("dark_mode"), stripped.keys().asSequence().toSet())
+    }
+
+    @Test
     fun `bottom calibration stays on the device it was measured on`() {
         val stripped = org.json.JSONObject(BackupManager.stripDeviceState("""{
             "keyboard_bottom_padding_dp":{"t":"i","v":4},
@@ -388,42 +406,28 @@ class BackupManagerTest {
     }
 
     @Test
-    fun `local backup always carries imported dictionaries but not built-in ones`() {
+    fun `local backup no longer exports cell dictionaries`() {
         val files = tempDir.newFolder("files")
         val cells = File(files, BackupManager.CELLS_DIR).apply { mkdirs() }
-        listOf("state.json", "cell_local_abc.dict.yaml", "cell_local_abc.en.txt", "cell_sogou_1.dict.yaml",
-            "word-updates-3.json", "cell_builtin_arknights.dict.yaml", "cell_builtin_arknights.en.txt", ".cell-1.tmp")
+        listOf("state.json", "cell_local_abc.dict.yaml", "cell_builtin_arknights.dict.yaml")
             .forEach { File(cells, it).writeText(it) }
 
         val plain = BackupManager.localBackupFiles(files, includePersonal = false).map { it.first }
-        assertEquals(
-            listOf("cell_local_abc.dict.yaml", "cell_local_abc.en.txt", "cell_sogou_1.dict.yaml", "state.json",
-                "word-updates-3.json").map { "${BackupManager.META_PREFIX}cells/$it" },
-            plain
-        )
+        assertTrue(plain.none { it.contains("/cells/") })
+        assertEquals(emptyList<String>(), plain)
     }
 
     @Test
-    fun `restore puts imported dictionaries back`() {
+    fun `restore skips cell dictionaries from old backups`() {
         val filesDir = tempDir.newFolder("files")
         val result = restore(filesDir, zipOfText(mapOf(
             "${BackupManager.META_PREFIX}settings.json" to "{}",
             "${BackupManager.META_PREFIX}cells/state.json" to "{\"installed\":[]}",
             "${BackupManager.META_PREFIX}cells/cell_local_abc.dict.yaml" to "words",
-        )))
-        assertTrue(result.isSuccess)
-        assertEquals("{\"installed\":[]}", File(filesDir, "cell-dictionaries/state.json").readText())
-        assertEquals("words", File(filesDir, "cell-dictionaries/cell_local_abc.dict.yaml").readText())
-    }
-
-    @Test
-    fun `restore rejects unknown files in the dictionary folder`() {
-        val filesDir = tempDir.newFolder("files")
-        val result = restore(filesDir, zipOfText(mapOf(
-            "${BackupManager.META_PREFIX}settings.json" to "{}",
             "${BackupManager.META_PREFIX}cells/../plugins.xml" to "x",
         )))
-        assertTrue(result.isFailure)
+        assertTrue(result.isSuccess)
+        assertTrue(!File(filesDir, "cell-dictionaries").exists())
         assertTrue(!File(filesDir, "plugins.xml").exists())
     }
 
@@ -499,6 +503,7 @@ class BackupManagerTest {
         val bytes = zipOfText(linkedMapOf(
             newer + "manifest.json" to """{"format":2}""",
             newer + "settings.json" to """{"input_mode_order":{"t":"s","v":"rime_ice\n${NewerBackupNames.ENGLISH_MODE_ID}"}}""",
+            newer + "prefs/handwriting.json" to """{"formula":{"t":"b","v":true}}""",
             newer + "prefs/caption_mode.json" to """{"font":{"t":"i","v":2}}""",
             newer + "files/custom-keyboard-layouts.json" to "[]",
             newer + "cells/state.json" to """{"installed":[]}""",
@@ -509,11 +514,11 @@ class BackupManagerTest {
         val result = restore(filesDir, bytes)
 
         assertTrue(result.exceptionOrNull()?.toString(), result.isSuccess)
-        assertEquals(setOf("kime_settings", "caption_mode"), restoredPrefs.keys)
+        assertEquals(setOf("kime_settings", "handwriting"), restoredPrefs.keys)
         assertEquals("rime_ice\n${InputModes.ENGLISH}",
             org.json.JSONObject(restoredPrefs.getValue("kime_settings")).getJSONObject("input_mode_order").getString("v"))
         assertEquals("[]", File(filesDir, "custom-keyboard-layouts.json").readText())
-        assertEquals("""{"installed":[]}""", File(filesDir, "${BackupManager.CELLS_DIR}/state.json").readText())
+        assertTrue(!File(filesDir, BackupManager.CELLS_DIR).exists())
         assertEquals("patch: {}", File(filesDir, "rime/${KeysConfigHelper.XIME_CUSTOM_CONFIG_FILE}").readText())
         assertEquals("patch: {a: 1}", File(filesDir, "rime/rime_ice.custom.yaml").readText())
         assertTrue(!File(filesDir, "rime/${NewerBackupNames.KEYBOARD_CUSTOM_FILE}").exists())
@@ -588,11 +593,11 @@ class BackupManagerTest {
         val newZip = zipOfText(linkedMapOf(
             BackupManager.META_PREFIX + "manifest.json" to """{"format":2,"keySettingsSnapshot":1}""",
             BackupManager.META_PREFIX + "settings.json" to canonicalSettings,
-            BackupManager.META_PREFIX + "prefs/caption_mode.json" to """{"font":{"t":"i","v":2}}""",
+            BackupManager.META_PREFIX + "prefs/handwriting.json" to """{"formula":{"t":"b","v":true}}""",
         ))
         assertTrue(restore(filesNew, newZip).isSuccess)
         assertEquals(true, restoredReplaceKeys["kime_settings"])
-        assertEquals(false, restoredReplaceKeys["caption_mode"])
+        assertEquals(false, restoredReplaceKeys["handwriting"])
 
         restoredPrefs.clear()
         restoredReplaceKeys.clear()

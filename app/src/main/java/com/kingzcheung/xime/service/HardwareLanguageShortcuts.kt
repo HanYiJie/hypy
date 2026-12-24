@@ -4,7 +4,7 @@ import android.view.KeyEvent
 import com.kingzcheung.xime.settings.HardwareKeyboardOptions
 import com.kingzcheung.xime.settings.LanguageSwitchMode
 
-internal enum class HardwareToolShortcut { PUNCTUATION, CLIPBOARD, MICROPHONE, SYMBOL }
+internal enum class HardwareToolShortcut { PUNCTUATION, CLIPBOARD, SYMBOL }
 
 internal data class HardwareShortcutResult(val consume: Boolean = false, val switchMode: LanguageSwitchMode? = null,
     val tool: HardwareToolShortcut? = null) {
@@ -21,7 +21,7 @@ internal class HardwareLanguageShortcuts {
     fun reset() { pressed.clear(); held.clear(); shift = null; shiftUsed = false }
     /**
      * [altTypesChar]：这台键盘上 Alt 加这个键本身打得出字（全键盘手机 Titan 2 等的 Alt 数字层）。
-     * 这时 Alt+V/H 是打数字，不当剪贴板、麦克风快捷键（GitHub #295）。
+     * 这时 Alt+V 是打数字，不当剪贴板快捷键（GitHub #295）。
      */
     fun down(key: Int, time: Long, repeat: Int, ctrl: Boolean, alt: Boolean, meta: Boolean,
         shifted: Boolean, options: HardwareKeyboardOptions, altTypesChar: Boolean = false): HardwareShortcutResult {
@@ -33,7 +33,6 @@ internal class HardwareLanguageShortcuts {
         val tool = if (options.toolShortcuts && !meta && !shifted) when {
             ctrl && !alt && key == KeyEvent.KEYCODE_PERIOD -> HardwareToolShortcut.PUNCTUATION
             alt && !ctrl && !altTypesChar && key == KeyEvent.KEYCODE_V -> HardwareToolShortcut.CLIPBOARD
-            alt && !ctrl && !altTypesChar && key == KeyEvent.KEYCODE_H -> HardwareToolShortcut.MICROPHONE
             // 全键盘手机的 SYM 键（keycode 63）：打开符号页（GitHub #434）。
             !ctrl && !alt && key == KeyEvent.KEYCODE_SYM -> HardwareToolShortcut.SYMBOL
             else -> null

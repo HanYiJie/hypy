@@ -120,27 +120,16 @@ internal object WordLookupCore {
 }
 
 object WordLookup {
-    private class Imported(val name: String, val applied: Boolean, val file: File)
-
     /** [readingOverride]：查不到的词，用户改过的读音。 */
     suspend fun load(context: Context, word: String, readingOverride: String? = null): WordLookupResult {
         val target = word.trim()
         val rimeDir = SchemaManager.getRimeDir(context)
         val tables = DictionaryLookup.builtInTables(rimeDir)
-        val store = CellDictionaryManager.store(context)
-        val state = store.read()
-        val imported = state.installed.mapNotNull { entry ->
-            runCatching { store.dictionaryFile(entry.id) }.getOrNull()?.let { Imported(entry.name, entry.id in state.applied, it) }
-        }
         val phrases = PersonalDictManager.loadCustomPhrases(context, null)
 
         val pieces = DictionaryLookup.scan(tables, PinyinAnnotation.wanted(listOf(target)))
-        val importedHits = imported.filter { DictionaryLookup.codes(it.file, target).isNotEmpty() }
         val (reading, guessed) = readingOverride?.trim()?.takeIf { it.isNotEmpty() }?.let { it to true }
-            ?: WordLookupCore.reading(target, pieces).let { (r, g) ->
-                if (r.isNotEmpty() || importedHits.isEmpty()) r to g
-                else (DictionaryLookup.codes(importedHits.first().file, target).first() to false)
-            }
+            ?: WordLookupCore.reading(target, pieces)
 
         check(RimeConfigHelper.prepareEngine(context))
         val engine = RimeEngine.getInstance()
@@ -163,17 +152,15 @@ object WordLookup {
 
         val texts = rows.flatten().mapNotNull { it.getOrNull(0)?.takeIf(String::isNotEmpty) }.toSet() + target
         val builtIn = DictionaryLookup.scan(tables, texts)
-        val inImported = imported.filter { it.applied }.flatMap { DictionaryLookup.scan(listOf(it.file), texts).keys }.toSet()
         val phraseTexts = phrases.map { it.word }.toSet()
 
         val candidates = keyboards.values.mapIndexed { i, keyboard ->
             val pinned = pins.filter { it.code == keyboard.code && (it.schema.isEmpty() || it.schema == keyboard.schemaId) }
                 .map { it.text }.toSet()
-            WordLookupCore.candidates(rows[i], target, builtIn, inImported, phraseTexts, pinned, hidden)
+            WordLookupCore.candidates(rows[i], target, builtIn, emptySet(), phraseTexts, pinned, hidden)
         }
         val sources = buildList {
             builtIn[target]?.let { add(LookupSource("内置词库", it.weight?.let { w -> "权重 $w" } ?: "有")) }
-            importedHits.forEach { add(LookupSource("导入「${it.name}」", if (it.applied) "已开启" else "未开启")) }
             if (target in phraseTexts) add(LookupSource("我的短语", phrases.filter { it.word == target }.joinToString("；") { it.code }))
         }
         return WordLookupResult(

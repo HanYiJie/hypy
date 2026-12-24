@@ -7,16 +7,12 @@ import com.kingzcheung.xime.runtime.adaptation.PerformanceTiers
 
 /**
  * 性能预设页管的几项。都是已有设置，预设只是一组值，不另存一份。
- * 按键反馈和语音释放时间每档都写；后面几项（11-03 用户「档位要更强」加的，11-11 加键缝动效）只关不开：中配、低配把它们关掉，高配不动，
+ * 按键反馈每档都写；后面几项（11-03 用户「档位要更强」加的，11-11 加键缝动效）只关不开：中配、低配把它们关掉，高配不动，
  * 所以选高配不会替用户打开没开过的效果（见 [PerformanceProfile.turnsOff]）。
  */
 data class PerformanceSettings(
     val keyAnimation: Boolean,
     val keyGlow: Boolean,
-    /** 空闲多少分钟后卸掉 SenseVoice 第二遍、保留 Paraformer；0 = 永不。 */
-    val speechRefinerIdleMinutes: Int,
-    /** 空闲多少分钟后卸掉全部语音模型；0 = 常驻。 */
-    val speechEngineIdleMinutes: Int,
     /** 液态玻璃（主题与外观）；玻璃关着时它不起作用，算不开。 */
     val liquidGlass: Boolean = false,
     /** 点按弹出气泡（主题与外观）。 */
@@ -28,7 +24,7 @@ data class PerformanceSettings(
     /** 键缝动效的总开关（按键效果）；默认关，中低配关闭。 */
     val keyGapLight: Boolean = false,
     val keyHighlight: Boolean = true,
-    /** 玻璃效果（主题与外观）；液态玻璃建在它上面。低配关掉（12-13：低配和中配原来只差语音释放时间，选了看不出区别）。 */
+    /** 玻璃效果（主题与外观）；液态玻璃建在它上面。低配关掉。 */
     val glass: Boolean = false,
     /** 动态背景：键盘显示时每分钟多约 22 秒 CPU（平板 12-04 实测），是最大的一项耗电。低配关掉。 */
     val backgroundMotion: Boolean = false,
@@ -47,14 +43,9 @@ object PerformanceProfile {
     private const val KEY_AUTO_TIER = "device_performance_auto_tier"
 
     val presets: Map<PerformanceTier, PerformanceSettings> = mapOf(
-        PerformanceTier.LOW to PerformanceSettings(keyAnimation = false, keyGlow = false, keyHighlight = false,
-            speechRefinerIdleMinutes = 1, speechEngineIdleMinutes = 1),
-        // 12-14：原来是 5 / 30 分钟。手机 24 小时里语音进程 47% 的时间挂在内存里（平均每次用完留 47 分钟、最高 826 MB），
-        // 真在识别只占 1%：用户看到「CyIME 占 1G 多内存」。用户定：用完 10 分钟全部释放。
-        PerformanceTier.MEDIUM to PerformanceSettings(keyAnimation = false, keyGlow = false,
-            speechRefinerIdleMinutes = 5, speechEngineIdleMinutes = 10),
-        PerformanceTier.HIGH to PerformanceSettings(keyAnimation = true, keyGlow = true,
-            speechRefinerIdleMinutes = 30, speechEngineIdleMinutes = 0),
+        PerformanceTier.LOW to PerformanceSettings(keyAnimation = false, keyGlow = false, keyHighlight = false),
+        PerformanceTier.MEDIUM to PerformanceSettings(keyAnimation = false, keyGlow = false),
+        PerformanceTier.HIGH to PerformanceSettings(keyAnimation = true, keyGlow = true),
     )
 
     /** 档位只关不开的几项（见 [PerformanceSettings]）：高配不动，中配关液态玻璃和键缝动效，低配全关（连玻璃和动态背景）。 */
@@ -76,7 +67,7 @@ object PerformanceProfile {
         Extra.BACKGROUND_MOTION -> backgroundMotion
     }
 
-    private fun PerformanceSettings.core() = PerformanceSettings(keyAnimation, keyGlow, speechRefinerIdleMinutes, speechEngineIdleMinutes, keyHighlight = keyHighlight)
+    private fun PerformanceSettings.core() = PerformanceSettings(keyAnimation, keyGlow, keyHighlight = keyHighlight)
 
     /** 选这一档之后这几项是什么样：按键反馈和语音释放时间换成这档的值，[turnsOff] 里的关掉，其余照旧。 */
     fun applied(current: PerformanceSettings, tier: PerformanceTier): PerformanceSettings {
@@ -99,7 +90,6 @@ object PerformanceProfile {
         val input = com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
         return PerformanceSettings(
             KeyEffectPreferences.animationEnabled(prefs), KeyEffectPreferences.glowEnabled(prefs),
-            SettingsPreferences.getSttRefinerIdleMinutes(context), SettingsPreferences.getSttEngineIdleMinutes(context),
             liquidGlass = FrostedGlassPreferences.readProfiles(context).dark.enabled && SettingsPreferences.glassLiquid(context),
             pressBubble = SettingsPreferences.shouldShowPressBubble(context),
             glidePreview = input.glidePreview,
@@ -123,13 +113,8 @@ object PerformanceProfile {
      * 按键动效 15 分，炫光 15 分；释放时间按滑条档位等分。三档都用同一算法，所以选中某档时正好落在那档的刻度上。
      */
     fun score(settings: PerformanceSettings): Int {
-        val top = (idleLevels.size - 1).toDouble()
-        val engine = idleLevelIndex(settings.speechEngineIdleMinutes) / top
-        // 全部释放时校正模型也一起卸掉，比全部释放更晚的设置不多算。
-        val refiner = minOf(idleLevelIndex(settings.speechRefinerIdleMinutes) / top, engine)
-        val points = 40 * engine + 30 * refiner +
-            (if (settings.keyAnimation) 15 else 0) + (if (settings.keyGlow) 15 else 0)
-        return Math.round(points).toInt().coerceIn(0, 100)
+        val points = (if (settings.keyAnimation) 50 else 0) + (if (settings.keyGlow) 50 else 0)
+        return points.coerceIn(0, 100)
     }
 
     /** 当前值对应的档位；null = 自定义。按键反馈和语音释放时间要和这档一样，这档要关的几项要关着；高配不管后面几项。 */
@@ -202,10 +187,7 @@ object PerformanceProfile {
     internal fun writeFirstRunAuto(editor: android.content.SharedPreferences.Editor, tier: PerformanceTier) {
         val settings = checkNotNull(presets[tier])
         // 动效、炫光由 DeviceDefaults 按 DeviceKeyEffectDefaults 写，与这一档相同（PerformanceProfileTest 检查）。
-        editor.putInt(SettingsPreferences.KEY_STT_REFINER_IDLE_MINUTES, settings.speechRefinerIdleMinutes)
-            .putInt(SettingsPreferences.KEY_STT_ENGINE_IDLE_MINUTES, settings.speechEngineIdleMinutes)
-            .putBoolean(SettingsPreferences.KEY_STT_KEEP_ENGINE_ALIVE, settings.speechEngineIdleMinutes == 0)
-            .putBoolean(KEY_AUTO, true)
+        editor.putBoolean(KEY_AUTO, true)
             .putString(KEY_AUTO_TIER, tier.name)
         // 按键浮标 11-09 起默认开，不再“本来就关着”：这档要关它（低配）时新装就关上，性能页才显示“自动”而不是“自定义”。
         if (Extra.PRESS_BUBBLE in turnsOff.getValue(tier)) editor.putBoolean(SettingsPreferences.KEY_SHOW_PRESS_BUBBLE, false)
@@ -241,16 +223,7 @@ object PerformanceProfile {
      */
     internal fun fitVoiceIdleOnUpgrade(prefs: android.content.SharedPreferences) {
         if (prefs.getBoolean(KEY_VOICE_IDLE_FIT, false)) return
-        val editor = prefs.edit().putBoolean(KEY_VOICE_IDLE_FIT, true)
-        val refiner = prefs.getInt(SettingsPreferences.KEY_STT_REFINER_IDLE_MINUTES, -1)
-        val engine = prefs.getInt(SettingsPreferences.KEY_STT_ENGINE_IDLE_MINUTES, -1)
-        if (refiner == OLD_MEDIUM_REFINER_MINUTES && engine == OLD_MEDIUM_ENGINE_MINUTES) {
-            val medium = presets.getValue(PerformanceTier.MEDIUM)
-            editor.putInt(SettingsPreferences.KEY_STT_REFINER_IDLE_MINUTES, medium.speechRefinerIdleMinutes)
-                .putInt(SettingsPreferences.KEY_STT_ENGINE_IDLE_MINUTES, medium.speechEngineIdleMinutes)
-                .putBoolean(SettingsPreferences.KEY_STT_KEEP_ENGINE_ALIVE, false)
-        }
-        editor.apply()
+        prefs.edit().putBoolean(KEY_VOICE_IDLE_FIT, true).apply()
     }
 
     /**
@@ -289,6 +262,5 @@ object PerformanceProfile {
         prefs.edit().putBoolean(KeyEffectPreferences.HIGHLIGHT, settings.keyHighlight).apply()
         KeyEffectPreferences.setAnimationEnabled(prefs, settings.keyAnimation)
         KeyEffectPreferences.setGlowEnabled(prefs, settings.keyGlow)
-        SettingsPreferences.setSttIdleLadder(context, settings.speechRefinerIdleMinutes, settings.speechEngineIdleMinutes)
     }
 }

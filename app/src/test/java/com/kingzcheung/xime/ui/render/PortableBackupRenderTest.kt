@@ -17,7 +17,6 @@ import com.kingzcheung.xime.settings.PortableBackup
 import com.kingzcheung.xime.settings.QwertySwipeSymbols
 import com.kingzcheung.xime.ui.settings.PortableMergeDialog
 import com.kingzcheung.xime.ui.settings.QwertySymbolEditor
-import com.kingzcheung.xime.ui.settings.WebDavSettingsContent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.ui.settings.BackupSettingsContent
 import com.kingzcheung.xime.ui.theme.XimeTheme
@@ -77,13 +76,6 @@ class PortableBackupRenderTest {
         capture("portable-merge.png")
         rule.onNodeWithText("合并").performClick()
         rule.runOnIdle { check(selection == plan.select(false, false, true)) }
-    }
-
-    @Test fun webDavHasSeparatePortableUploadAndRequiresConfiguration() {
-        rule.setContent { XimeTheme { WebDavSettingsContent(onBack = {}) } }
-        rule.onNodeWithText("上传跨端备份（JSON）").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
-        rule.onNodeWithText("上传 ZIP").assertIsNotEnabled()
-        capture("portable-webdav.png")
     }
 
     @Test fun backupPageShowsKeySectionAndSymbolEditorUsesPresetLabels() {

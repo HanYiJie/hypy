@@ -114,9 +114,7 @@ object RimeConfigHelper {
         val compiled = compiledSchemaList(context, activeBuild)?.toSet()
         val activeBuildHealthy = activeBuild.isDirectory &&
             activeBuild.listFiles().orEmpty().none { it.isFile && isBrokenBuildArtifact(it) }
-        val cellState = runCatching { com.kingzcheung.xime.settings.CellDictionaryManager.store(context).read() }.getOrNull()
-        val cellPending = cellState != null &&
-            (cellState.selected != cellState.applied || cellState.selectedEnglish != cellState.appliedEnglish)
+        val cellPending = false
         val modelPending = runCatching { com.kingzcheung.xime.model.CandidateModelAssets.hasPendingInstall(context) }
             .getOrDefault(true)
         val jpPending = runCatching { com.kingzcheung.xime.settings.JapanesePack.hasPendingDictionaryInstall(context) }
@@ -271,21 +269,8 @@ object RimeConfigHelper {
 
     /** Restore Chinese packs without the optional English translator. Keep the user's requested
      * setting pending so the dictionary screen can explicitly retry it after a successful startup. */
-    private fun retryWithoutCellEnglish(context: Context): Boolean {
-        val manager = com.kingzcheung.xime.settings.CellDictionaryManager
-        return try {
-            val store = manager.store(context)
-            val state = store.read()
-            if (!state.appliedEnglish) return false
-            manager.prepare(context, state.applied, english = false)
-            store.markApplied(state.applied, english = false)
-            FileLogger.w(TAG, "Optional English cell candidates disabled for Chinese startup")
-            true
-        } catch (e: Exception) {
-            FileLogger.w(TAG, "Could not restore Chinese cell packs: ${e.message}")
-            false
-        }
-    }
+    private fun retryWithoutCellEnglish(@Suppress("UNUSED_PARAMETER") context: Context): Boolean = false
+
 
     /** Explicit repair from settings: initialize first, then validate both files and the live session. */
     suspend fun redeploy(context: Context): Boolean = preparationMutex.withLock {
@@ -403,32 +388,8 @@ object RimeConfigHelper {
     }
 
     /** Apply the selected supplemental dictionaries through the same serialized deployment path. */
-    suspend fun applyCellDictionaries(context: Context): Boolean = preparationMutex.withLock {
-        val manager = com.kingzcheung.xime.settings.CellDictionaryManager
-        val store = manager.store(context)
-        val selected = store.read()
-        preparedInProcess = false
-        val (user, shared) = initializeRimeDataAsync(context, restoreCellDictionaries = false)
-        val engine = RimeEngine.getInstance()
-        engine.initialize(user, shared)
-        synchronized(deploymentLock) {
-            store.activate(selected.selected, selected.selectedEnglish) { ids, english, revision ->
-                val bindings = manager.prepare(context, ids, english, revision)
-                // Recreate the live session, as ordinary incremental maintenance retains loaded tables.
-                // Native compilation still reuses unchanged dictionaries by checksum.
-                val usable = engine.deploy() && deploymentUsable(context) &&
-                    manager.verify(context, bindings)
-                SettingsPreferences.setDeploymentDone(context, usable)
-                check(usable) { "词库编译失败，已保留待应用选择" }
-                storeDeploymentHash(context)
-                preparedInProcess = true
-            }
-        }
-        val prefs = SettingsPreferences.getPrefsPublic(context)
-        com.kingzcheung.xime.settings.RimeSwitcherHotkeys.invalidateCache()
-        prefs.edit().putLong(DEPLOYMENT_REVISION, prefs.getLong(DEPLOYMENT_REVISION, 0L) + 1L).apply()
-        true
-    }
+    suspend fun applyCellDictionaries(@Suppress("UNUSED_PARAMETER") context: Context): Boolean = true
+
 
     suspend fun initializeRimeDataAsync(context: Context, restoreCellDictionaries: Boolean = true): Pair<String, String> = assetInitializationMutex.withLock {
         val rimeDir = File(context.filesDir, "rime")
@@ -502,21 +463,7 @@ object RimeConfigHelper {
         } catch (e: Exception) {
             FileLogger.e(TAG, "Failed to sync package punctuation", e)
         }
-        // 内置分类词库（如明日方舟）随 APK 更新，新装默认都关着；失败不影响输入法启动。
-        try {
-            com.kingzcheung.xime.settings.CellDictionaryManager.syncBuiltins(context)
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "Failed to sync built-in cell dictionaries", e)
-        }
-        // 分类词库合不进某个方案（比如方案自定义文件写法不支持）时，prepare 一个文件都不写、原样保留上次的配置；
-        // 这是配置问题，重试也不会好，不能因此卡住整个键盘。「导入的词库」页点「应用更改」时仍会显示原因。
-        PreparationProgress.touch("合并分类词库")
-        if (restoreCellDictionaries) try {
-            com.kingzcheung.xime.settings.CellDictionaryManager.prepare(context)
-        } catch (e: Exception) {
-            FileLogger.w(TAG, "Cell dictionaries not merged, previous config kept: ${e.message}")
-            retryWithoutCellEnglish(context)
-        }
+        // 分类词库已下线。
         // 内置资源替换后部署哈希变了，由 ensureDeployment 增量维护：librime 按源文件校验和只重编变了的词库。
 
         // 引擎的用户目录放学习记录和源文件，共享目录是正在用的成品（脚本、opencc、词表只从这里读）。

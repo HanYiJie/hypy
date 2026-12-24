@@ -57,40 +57,44 @@ class HardwareLanguageShortcutsTest {
         val off = options.copy(toolShortcuts = false)
         assertEquals(HardwareShortcutResult(), down(KEYCODE_PERIOD, ctrl = true, settings = off))
         assertEquals(HardwareShortcutResult(), down(KEYCODE_V, alt = true, settings = off))
-        assertEquals(HardwareShortcutResult(), down(KEYCODE_H, alt = true, settings = off))
         assertFalse(s.up(KEYCODE_V, 100, false, off).consume)
         // 语言切换不受这个开关影响。
         assertTrue(down(KEYCODE_SPACE, ctrl = true, settings = off).switchLanguage)
     }
 
     @Test fun toolShortcutsFireOnceAndConsumeReleaseRegardlessOfModifierOrder() {
-        for ((key, tool) in listOf(KEYCODE_PERIOD to HardwareToolShortcut.PUNCTUATION,
-                KEYCODE_V to HardwareToolShortcut.CLIPBOARD, KEYCODE_H to HardwareToolShortcut.MICROPHONE)) {
+        data class Case(val key: Int, val tool: HardwareToolShortcut, val ctrl: Boolean, val alt: Boolean)
+        for (c in listOf(
+            Case(KEYCODE_PERIOD, HardwareToolShortcut.PUNCTUATION, ctrl = true, alt = false),
+            Case(KEYCODE_V, HardwareToolShortcut.CLIPBOARD, ctrl = false, alt = true),
+        )) {
             s.reset()
-            assertEquals(tool, down(key, ctrl = key == KEYCODE_PERIOD, alt = key != KEYCODE_PERIOD).tool)
-            assertEquals(HardwareShortcutResult(consume = true), down(key, repeat = 1))
-            assertTrue(s.up(key, 100, false, options).consume)
-            assertFalse(down(key).consume)
+            assertEquals(c.tool, down(c.key, ctrl = c.ctrl, alt = c.alt).tool)
+            assertEquals(HardwareShortcutResult(consume = true), down(c.key, repeat = 1))
+            assertTrue(s.up(c.key, 100, false, options).consume)
+            // 松手后再按同一键、不带修饰键，不应再当工具快捷键
+            assertFalse(down(c.key).consume)
         }
     }
+
+    @Test fun altHIsNoLongerAVoiceShortcut() {
+        assertEquals(HardwareShortcutResult(), down(KEYCODE_H, alt = true))
+        assertFalse(s.up(KEYCODE_H, 100, false, options).consume)
+    }
+
     @Test fun toolShortcutsDoNotStealOtherChordsOrTriggerShiftLanguageSwitch() {
         assertFalse(down(KEYCODE_V, ctrl = true).consume)
-        assertFalse(down(KEYCODE_H, alt = true, ctrl = true).consume)
         assertFalse(down(KEYCODE_PERIOD, ctrl = true, meta = true).consume)
         s.reset()
         down(KEYCODE_SHIFT_LEFT, shifted = true)
         assertFalse(down(KEYCODE_V, alt = true, shifted = true).consume)
         assertFalse(s.up(KEYCODE_SHIFT_LEFT, 100, false, options).switchLanguage)
-        s.reset()
-        assertNull(down(KEYCODE_H, repeat = 1, alt = true).tool)
     }
 
-    /** GitHub #295: on keyboard phones Alt+V/H types a digit from the Alt layer, not a tool shortcut. */
+    /** GitHub #295: on keyboard phones Alt+V types a digit from the Alt layer, not a tool shortcut. */
     @Test fun altLayerCharacterIsNotAToolShortcut() {
-        for (key in listOf(KEYCODE_V, KEYCODE_H)) {
-            assertEquals(HardwareShortcutResult(), s.down(key, 0, 0, false, true, false, false, options, altTypesChar = true))
-            assertFalse(s.up(key, 100, false, options).consume)
-        }
+        assertEquals(HardwareShortcutResult(), s.down(KEYCODE_V, 0, 0, false, true, false, false, options, altTypesChar = true))
+        assertFalse(s.up(KEYCODE_V, 100, false, options).consume)
         assertEquals(HardwareToolShortcut.CLIPBOARD, s.down(KEYCODE_V, 0, 0, false, true, false, false, options).tool)
     }
 

@@ -67,7 +67,8 @@ fun ToolbarCustomizeView(
     /** 开关现在开没开：按状态换图标的（全角/半角、简繁、深色模式）照键盘上当前的样子画。 */
     isActive: (String) -> Boolean = { false },
 ) {
-    val allButtons = ToolbarButton.CUSTOMIZABLE.map { ToolbarButtonItem.Builtin(it) } +
+    val allButtons = ToolbarButton.CUSTOMIZABLE
+        .map { ToolbarButtonItem.Builtin(it) } +
         ToolbarBlanks.ALL_IDS.map { ToolbarButtonItem.Blank(it) } + pluginButtons
     val itemById = allButtons.associateBy { it.id }
     val saved = QuickActionLayout.normalize(toolbarButtons.filter { it in itemById }, menuButtons.filter { it in itemById },

@@ -34,8 +34,6 @@ import androidx.compose.material.icons.twotone.Code
 import androidx.compose.material.icons.twotone.Description
 import androidx.compose.material.icons.twotone.EmojiEmotions
 import androidx.compose.material.icons.twotone.Favorite
-import androidx.compose.material.icons.twotone.Feedback
-import androidx.compose.material.icons.twotone.NewReleases
 import androidx.compose.material.icons.twotone.PersonOutline
 import androidx.compose.material.icons.twotone.PrivacyTip
 import androidx.compose.material.icons.twotone.Storage
@@ -71,7 +69,6 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.theme.MaterialLevel
 import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
-import com.kingzcheung.xime.model.DownloadMirrors
 import com.kingzcheung.xime.update.AppUpdateCatalog
 import com.kingzcheung.xime.util.FileLogger
 import com.kingzcheung.xime.platform.AndroidPlatform
@@ -92,9 +89,9 @@ object AppInfo {
     
     val dependencies = listOf(
         LicenseItem(
-            name = "CyIME(由 Cyletix 维护开发)",
+            name = "HyPy(由 Cyletix 维护开发)",
             license = "GPL-3.0",
-            url = "https://github.com/Cyletix/CyIME/blob/main/LICENSE"
+            url = "https://github.com/Cyletix/HyPy/blob/main/LICENSE"
         ),
         LicenseItem(
             name = "librime",
@@ -147,7 +144,7 @@ object AppInfo {
             url = "https://github.com/KaTeX/KaTeX"
         ),
         LicenseItem(
-            name = "Xime(CyIME 基于它开发)",
+            name = "Xime(HyPy 基于它开发)",
             license = "GPL-3.0",
             url = "https://github.com/ximeiorg/Xime"
         )
@@ -161,10 +158,10 @@ fun AboutContent(
     onNavigateToPrivacy: () -> Unit,
     onNavigateToLicenses: () -> Unit,
     onNavigateToCredits: () -> Unit = {},
-    onNavigateToReleaseNotes: () -> Unit = {},
-    onNavigateToLogViewer: () -> Unit = {},
-    onNavigateToFeedback: () -> Unit = {},
-    onNavigateToHandwritingCapture: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigateToReleaseNotes: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigateToLogViewer: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigateToFeedback: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigateToHandwritingCapture: () -> Unit = {},
     onNavigateToStorageSpace: () -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current
@@ -217,14 +214,14 @@ fun AboutContent(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "CyIME",
+                            text = "HyPy",
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Cyletix 维护开发的开源输入法。支持全拼、双拼、九键、十四键与自建合并键，以及五笔、仓颉、注音、日语、英文与拆字；提供本地手写、滑行输入、离线语音识别、拍照识字与实时字幕。核心打字与本地模型完全离线运行，在线语音、文本校正、翻译、剪贴板跨设备同步与更新检查仅在主动开启或触发时联网。基于 Rime 引擎，遵循 GNU GPLv3 开源协议。",
+                            text = "HyPy 纯离线输入法（自用裁剪，基于开源 CyIME / Rime）。日常中文（全拼/双拼/九键/14 键）、英文、整句模型与中文手写随包装好。日语及其它外语需自行导入离线语言包（cyime-lang-….zip），不联网下载。无应用内更新与在线插件市场。",
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -240,76 +237,15 @@ fun AboutContent(
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                // 国内打开魔搭上的同一份安装包，海外打开 GitHub 发布页。
-                                .clickable { uriHandler.openUri(AppUpdateCatalog.releasesPage(DownloadMirrors.prefersDomestic(context))) },
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "查看最新版本",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
                     }
                 }
             
-            SettingsSection(title = "项目与开源") {
-                AboutSettingsRow(
-                    icon = Icons.TwoTone.Code,
-                    title = "开源仓库",
-                    subtitle = "github.com/Cyletix/CyIME",
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME") },
-                    trailing = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 56.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-                AboutSettingsRow(
-                    icon = Icons.TwoTone.BugReport,
-                    title = "GitHub Issues",
-                    subtitle = "公开缺陷追踪与功能建议",
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME/issues") },
-                    trailing = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 56.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
+            SettingsSection(title = "项目") {
                 AboutSettingsRow(
                     icon = Icons.TwoTone.PersonOutline,
-                    title = "开发者主页",
-                    subtitle = "Cyletix · github.com/Cyletix",
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix") },
+                    title = "维护者主页",
+                    subtitle = "github.com/HanYiJie（尚未发布安装包）",
+                    onClick = { uriHandler.openUri(AppUpdateCatalog.OWNER_PAGE) },
                     trailing = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -321,66 +257,12 @@ fun AboutContent(
                 )
             }
 
-            AppUpdateSection()
-
-            SettingsSection(title = "更新与诊断") {
-                AboutSettingsRow(
-                    icon = Icons.TwoTone.NewReleases,
-                    title = "更新内容",
-                    subtitle = "本机内置各版本更新说明与提示开关",
-                    onClick = onNavigateToReleaseNotes
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 56.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-                AboutSettingsRow(
-                    icon = Icons.TwoTone.Feedback,
-                    title = "问题反馈",
-                    subtitle = "提交 GitHub Issue 或导出脱敏诊断包",
-                    onClick = onNavigateToFeedback
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 56.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
+            SettingsSection(title = "本机") {
                 AboutSettingsRow(
                     icon = Icons.TwoTone.Storage,
                     title = "存储空间",
                     subtitle = "查看运行内存、本地存储占用并按项清理",
                     onClick = onNavigateToStorageSpace
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 56.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-                AboutSettingsRow(
-                    icon = Icons.TwoTone.BugReport,
-                    title = "日志查看器",
-                    subtitle = "查看或导出本机运行与崩溃日志",
-                    onClick = onNavigateToLogViewer
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 56.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-                AboutSettingsRow(
-                    icon = Icons.TwoTone.Description,
-                    title = "使用文档",
-                    subtitle = "查看在线功能说明与常见问题",
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME/blob/main/docs/usage.md") },
-                    trailing = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 )
                 if (BuildConfig.DEBUG) {
                     HorizontalDivider(
@@ -406,7 +288,7 @@ fun AboutContent(
                 AboutSettingsRow(
                     icon = Icons.TwoTone.PrivacyTip,
                     title = "隐私策略",
-                    subtitle = "本地处理边界、可选联网功能与数据同步说明",
+                    subtitle = "本地处理边界与可选联网功能说明",
                     onClick = onNavigateToPrivacy
                 )
                 HorizontalDivider(
@@ -425,30 +307,7 @@ fun AboutContent(
                     thickness = 0.5.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
-                AboutSettingsRow(
-                    icon = Icons.TwoTone.Favorite,
-                    title = "鸣谢",
-                    subtitle = "上游项目、词库方案与社区贡献致谢",
-                    onClick = onNavigateToCredits
-                )
-                if (!BuildConfig.ELDER) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.EmojiEmotions,
-                        title = "启用开屏广告",
-                        subtitle = "",
-                        checked = launchAdEgg,
-                        onCheckedChange = { enabled ->
-                            launchAdEgg = enabled
-                            SettingsPreferences.setLaunchAdEggEnabled(context, enabled)
-                            if (enabled) LaunchAdEgg.preview()
-                        }
-                    )
-                }
+                // 纯离线：鸣谢页与开屏广告彩蛋已砍。
             }
             
             // 设备信息
@@ -603,7 +462,7 @@ fun PrivacyPolicyContent(
                             .padding(16.dp)
                     ) {
                         Text(
-                            text = "CyIME 隐私策略",
+                            text = "HyPy 隐私策略",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -611,32 +470,22 @@ fun PrivacyPolicyContent(
 
                         PrivacySection(
                             title = "本地处理与存储",
-                            content = "日常打字、词库、个人调频、手写识别、滑行输入、离线语音识别与拍照识字均在设备本地运行。设置、用户词库、短语与剪贴板历史默认仅保存在本机，备份文件仅导出至您手动选择的路径。您可随时在「存储空间」中查看并按项清理本地数据。"
+                            content = "日常打字、词库、个人调频、手写识别与滑行输入均在设备本地运行。设置、用户词库、短语与剪贴板历史默认仅保存在本机，备份文件仅导出至您手动选择的路径。您可随时在「存储空间」中查看并按项清理本地数据。"
                         )
 
                         PrivacySection(
-                            title = "可选联网服务",
-                            content = "网络权限仅用于下载输入方案与离线模型、检查与下载应用更新，以及您主动开启的联网功能。启用在线语音识别、语音 AI 文本校正或在线翻译时，相应的音频或待处理文本会发往您所配置的服务接口，其数据处理遵循对应服务商的隐私政策；未开启时不会外传任何输入音频或文本。"
+                            title = "纯离线",
+                            content = "本自用裁剪版不提供应用内检查更新、问题反馈上传、样本贡献与在线扩展下载。打字与模型均在本机运行；未主动开启的联网权限不会用于传出输入内容。"
                         )
 
                         PrivacySection(
-                            title = "剪贴板与跨设备同步",
-                            content = "剪贴板历史默认仅存于本机，密码与验证码等敏感记录按设置自动遮罩或定时清理。仅当您主动配置剪贴板同步时，数据才会在局域网配对设备间通过 TLS 加密直传，或经端到端加密后同步至您自行配置的 WebDAV 服务器，不经过任何第三方中转服务。"
-                        )
-
-                        PrivacySection(
-                            title = "更新检查与下载源",
-                            content = "仅当您点击「检查更新」或开启「自动检查更新」「自动更新模型」时，应用才会向 GitHub 或魔搭社区（ModelScope）查询版本号并下载对应安装包或模型文件，查询过程不包含任何个人输入内容。"
-                        )
-
-                        PrivacySection(
-                            title = "诊断反馈与自愿贡献",
-                            content = "「问题反馈」与「记录日志」仅在您手动开启时记录运行状态，按键与输入正文在落盘前即做脱敏替换；日志默认仅存于本机，只有在您主动分享诊断文件或跳转提交 GitHub Issue 时才会对外发出。「手写贡献」「贡献滑行轨迹」「贡献词库」与「错词反馈」均默认关闭，仅在您明确勾选条目或同意 CC0 1.0 协议后上传所选样本，日常输入原文绝不自动上传。"
+                            title = "剪贴板",
+                            content = "剪贴板历史默认仅存于本机，密码与验证码等敏感记录按设置自动遮罩或定时清理。本版本不提供跨设备剪贴板同步。"
                         )
 
                         PrivacySection(
                             title = "开源可审计",
-                            content = "CyIME 基于 GNU GPLv3 协议开源，完整源代码公开于 GitHub，任何人均可通过源码核验上述本地存储与网络传输行为。"
+                            content = "上游 HyPy 基于 GNU GPLv3 协议开源。本裁剪版供个人使用；维护者主页见 github.com/HanYiJie。"
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))

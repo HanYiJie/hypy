@@ -161,17 +161,8 @@ fun SchemaSettingsContent(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    SettingsJumpText(
-                        "五笔等常用方案在「扩展 › 方案」里获取。",
-                        jumps = listOf("扩展 › 方案"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    // 11-18 实测（公开短信 2000 句）：自带拼音装上词组模型后，26 键和双拼首选与万象（带它的语法模型）打平，
-                    // 九键、生僻词明显更准；雾凇原版、白霜、朙月都不如自带。别让人为了准确率去导入。
-                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        "推荐自带拼音，装上整句模型后更准。",
+                        "推荐自带拼音；本离线版已内置整句模型。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -496,12 +487,6 @@ fun SchemaSettingsContent(
                                 onUninstall = { localViewModel.uninstall(pkg) },
                             )
                         }
-                    }
-                }
-                // 直接看、改 Rime 文件只用来排错，放在高级方案后面。
-                item {
-                    TextButton(onClick = onNavigateToRimeFileBrowser) {
-                        Text("Rime 配置文件(高级)")
                     }
                 }
                 // 启停、导入已自动应用（#340）；全量重新部署只用来修坏掉的编译结果，或手动改了 Rime 文件之后。

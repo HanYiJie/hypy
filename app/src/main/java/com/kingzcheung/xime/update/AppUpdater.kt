@@ -58,10 +58,10 @@ object AppUpdater {
     private const val SPACE_MARGIN = 64L * 1024 * 1024
 
     /**
-     * 老人版是单独打的包，换成公开包会丢掉老人版的界面，不给更新入口。
-     * 从 F-Droid 装的也不给：更新走商店（[storeManaged]）。
+     * 自用裁剪：尚无自行发布安装包，关闭应用内更新（不请求上游 CyIME / 魔搭）。
+     * 日后在 HanYiJie 仓库发版并配好 Releases 后再打开。
      */
-    val supported: Boolean get() = !BuildConfig.ELDER && !storeManaged
+    val supported: Boolean get() = false
 
     /** 由 F-Droid 一类商店安装，见 [AppUpdateCatalog.isStoreInstaller]；进程启动时由 [init] 读一次。 */
     @Volatile
@@ -182,9 +182,10 @@ object AppUpdater {
     }
 
     private fun fetchFrom(fromModelScope: Boolean): AppRelease? {
-        val builder = Request.Builder().header("User-Agent", "CyIME/${BuildConfig.VERSION_NAME}")
-        if (fromModelScope) builder.url(AppUpdateCatalog.MODELSCOPE_RELEASES)
-        else builder.url(AppUpdateCatalog.RELEASES_API)
+        val url = if (fromModelScope) AppUpdateCatalog.MODELSCOPE_RELEASES else AppUpdateCatalog.RELEASES_API
+        if (url.isBlank()) return null
+        val builder = Request.Builder().header("User-Agent", "HyPy/${BuildConfig.VERSION_NAME}").url(url)
+        if (!fromModelScope) builder
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
         client.newCall(builder.build()).execute().use { response ->
@@ -276,7 +277,7 @@ object AppUpdater {
 
     private suspend fun fetchApk(release: AppRelease, asset: AppReleaseAsset, url: String, partial: File) {
         val offset = if (partial.isFile) partial.length() else 0L
-        val builder = Request.Builder().url(url).header("User-Agent", "CyIME/${BuildConfig.VERSION_NAME}")
+        val builder = Request.Builder().url(url).header("User-Agent", "HyPy/${BuildConfig.VERSION_NAME}")
         if (offset > 0) builder.header("Range", "bytes=$offset-")
         client.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
@@ -325,7 +326,7 @@ object AppUpdater {
         val pm = context.packageManager
         val archive = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES)
             ?: return "下载的安装包打不开，请重新下载"
-        if (archive.packageName != context.packageName) return "下载的文件不是 CyIME 安装包"
+        if (archive.packageName != context.packageName) return "下载的文件不是 HyPy 安装包"
         val installed = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         if (archive.longVersionCode <= installed.longVersionCode) return "下载的安装包不比现在装的新，不用更新"
         val newSigners = archive.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet()

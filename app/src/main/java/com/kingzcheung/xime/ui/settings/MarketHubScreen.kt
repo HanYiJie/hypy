@@ -342,7 +342,7 @@ private fun SchemesMarketTab(
                         item {
                             Spacer(Modifier.height(8.dp))
                             val updatedAt = uiState.updatedAt.takeIf { it.isNotBlank() }
-                            val sourceLabel = if (uiState.source.isNotBlank()) "来源：${uiState.source}" else "来自 CyIME 官方源"
+                            val sourceLabel = if (uiState.source.isNotBlank()) "来源：${uiState.source}" else "来自内置源"
                             val footerText = buildString {
                                 append("共 ${uiState.filteredSchemes.size} 个方案($sourceLabel")
                                 if (updatedAt != null) append(" · 更新于 $updatedAt")
@@ -370,7 +370,8 @@ private fun BuiltinSchemesCard(onOpen: () -> Unit) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text("已内置，不用下载", style = MaterialTheme.typography.titleSmall)
-                Text("全拼、九键、14 键，小鹤、自然码、微软等 6 种双拼", style = MaterialTheme.typography.bodySmall,
+                Text("全拼、九键、14 键，小鹤、自然码、微软等 6 种双拼",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             FilledTonalButton(onClick = onOpen) { Text("去选") }
@@ -488,16 +489,14 @@ private fun ModelsMarketTab(
         ModelReplaceUnknownDialog(pending, onConfirm = viewModel::confirmReplace, onDismiss = viewModel::dismissReplace)
     }
 
-    val categories = listOf(
-        null to "全部",
-        ModelCategory.CANDIDATE to "候选增强",
+    val categories = buildList {
+        add(null to "全部")
+        add(ModelCategory.CANDIDATE to "候选增强")
         // 各语言打字要下载的东西（西班牙语等补全词表、日语词库和转换引擎）都在这一栏（他 12-14：同一类只放一个地方）。
-        ModelCategory.LANGUAGE to "语言",
-        ModelCategory.HANDWRITING to "手写",
-        ModelCategory.ASR to "语音",
-        ModelCategory.SPEAKER to "声纹",
-        ModelCategory.OTHER to "其他",
-    )
+        add(ModelCategory.LANGUAGE to "语言")
+        add(ModelCategory.HANDWRITING to "手写")
+        add(ModelCategory.OTHER to "其他")
+    }
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -1879,7 +1878,7 @@ fun PluginDetailContent(
 internal fun retiredPluginNote(id: String): String = when (id.substringAfterLast('.')) {
     "ai_translate" -> "已并入「AI 改写」，可以卸载。翻译栏是插件市场里的「翻译」"
     "ai_write" -> "已并入「AI 改写」，可以卸载"
-    "online_asr" -> "已内置：语音转文本 › 在线语音，可以卸载"
+    "online_asr" -> "本版本已移除语音输入，可以卸载"
     "typing_stats" -> "已内置：打字统计，可以卸载"
     "kaomoji" -> "已内置：颜文字键盘，可以卸载"
     else -> "已不再提供，可以卸载"

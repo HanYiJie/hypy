@@ -85,7 +85,6 @@ import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.usesT9CandidateNavigation
 import com.kingzcheung.xime.service.highlightedT9Option
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
-import com.kingzcheung.xime.util.PermissionHelper
 import com.kingzcheung.xime.util.SubcharHelper
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import kotlinx.coroutines.delay
@@ -869,8 +868,7 @@ private fun T9KeyboardContent(
                 }
                 T9SpaceKey(
                     // 12-17 起九键空格也写布局名（和 26 键、14 键、笔画同一个）：原来写死「拼音」，换布局闪示和关了淡出都看不出是哪个布局。
-                    schemaName = uiState.schemaName, isSttEnabled = uiState.isSttEnabled,
-                    voiceSticky = uiState.voiceSticky,
+                    schemaName = uiState.schemaName,
                     onSwipeUp = if (spaceUpZero && !typing) ({ commitDirect("0") }) else null,
                     // 开着就一直写 0 角标（打字时上滑不接，角标照旧在，和别的键角标一样不随状态闪）。
                     cornerLabel = if (spaceUpZero) "0" else null,
@@ -878,7 +876,6 @@ private fun T9KeyboardContent(
                     // 没反转时上角标是下拉出来的。
                     swipeDownward = LocalKeyboardInputPreferences.current.let { !it.bottomPunctuationSwipeUp && !it.reverseSymbolSwipe },
                     onKeyPress = onKeyPress, onKeyPressDown = onKeyPressDown,
-                    onVoiceModeChange = callbacks.onVoiceModeChange,
                     backgroundColor = keyBackgroundColor, textColor = keyTextColor,
                     modifier = Modifier.weight(NineGridFrame.BOTTOM_SPACE + if (foldHalf) NineGridFrame.BOTTOM_MODE else 0f),
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
@@ -1556,11 +1553,8 @@ internal fun ResetKey(
 @Composable
 private fun T9SpaceKey(
     schemaName: String,
-    isSttEnabled: Boolean,
-    voiceSticky: Boolean = false,
     onKeyPress: (String) -> Unit,
     onKeyPressDown: ((String) -> Unit)?,
-    onVoiceModeChange: ((Boolean) -> Unit)?,
     backgroundColor: Color,
     textColor: Color,
     modifier: Modifier = Modifier,
@@ -1574,8 +1568,7 @@ private fun T9SpaceKey(
 
     SpaceKeyButton(onClick = { onKeyPress("space") }, backgroundColor = backgroundColor,
         textColor = textColor, schemaName = schemaName, modifier = modifier,
-        onPress = { onKeyPressDown?.invoke("space") }, voiceSticky = voiceSticky,
-        isSttEnabled = isSttEnabled, onVoiceModeChange = onVoiceModeChange,
+        onPress = { onKeyPressDown?.invoke("space") },
         shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
         onSwipeUp = onSwipeUp, swipeUpLabel = if (onSwipeUp != null) "0" else null, cornerLabel = cornerLabel,
         swipeDownward = swipeDownward)

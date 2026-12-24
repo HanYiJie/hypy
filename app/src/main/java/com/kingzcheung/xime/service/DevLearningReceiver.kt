@@ -53,7 +53,7 @@ import kotlin.concurrent.thread
  * - `op=stt_record --ez on true|false`：开关「保存语音调优录音」（和设置页同一个值），回 `stt_record=true|false`；
  *   录音存 Android/data/<包名>/files/speech_tuning/，电脑 adb pull 回放比模型。测完关回去。
  * 输入法正在部署时回 busy，稍后重试。每个 op 的结果写进广播结果（am broadcast 会打印 data=...）和 logcat 标签 DevLearning。
- * 用法：adb shell am broadcast -n com.cyletix.cyime/com.kingzcheung.xime.service.DevLearningReceiver -a com.cyletix.cyime.DEV_LEARNING --es op unlearn
+ * 用法：adb shell am broadcast -n com.hypy.ime/com.kingzcheung.xime.service.DevLearningReceiver -a com.hypy.ime.DEV_LEARNING --es op unlearn
  * 只有 adb（持有 DUMP 权限）能发，普通应用发不进来。
  */
 class DevLearningReceiver : BroadcastReceiver() {
@@ -66,10 +66,6 @@ class DevLearningReceiver : BroadcastReceiver() {
                 SettingsPreferences.setIncognito(app, intent.getBooleanExtra("on", true))
                 // `am broadcast` prints this, so a script can check the switch really changed.
                 report("incognito=${SettingsPreferences.isIncognito(app)}")
-            }
-            "stt_record" -> {
-                SettingsPreferences.setSttDebugRecord(app, intent.getBooleanExtra("on", false))
-                report("stt_record=${SettingsPreferences.isSttDebugRecord(app)}")
             }
             "unlearn" -> {
                 val file = File(app.getExternalFilesDir(null), "unlearn.tsv")
@@ -180,52 +176,7 @@ class DevLearningReceiver : BroadcastReceiver() {
                 com.kingzcheung.xime.settings.SpellingPatches.apply(app)
                 "perf_sync: done"
             }
-            "cell_state" -> {
-                val state = com.kingzcheung.xime.settings.CellDictionaryManager.store(app).read()
-                report("selected=${state.selected.sorted().joinToString(",")} applied=${state.applied.sorted().joinToString(",")} " +
-                    "english=${state.selectedEnglish} applied_english=${state.appliedEnglish} " +
-                    "installed=${state.installed.joinToString(",") { "${it.id}:${it.count}" }} " +
-                    "applying=$cellApplying last=${cellLast.replace(' ', '_')}")
-            }
-            "cell_set" -> {
-                if (cellApplying) { report("busy: still applying"); return }
-                val ids = intent.getStringExtra("ids").orEmpty().split(",").filter { it.isNotBlank() }.toSet()
-                val english = intent.getBooleanExtra("english", false)
-                cellApplying = true
-                cellLast = "running"
-                // Not in background(): applying deploys and takes the engine itself, for minutes.
-                thread(name = "dev-cell-set") {
-                    cellLast = runCatching {
-                        kotlinx.coroutines.runBlocking {
-                            val manager = com.kingzcheung.xime.settings.CellDictionaryManager
-                            val store = manager.store(app)
-                            val installed = store.read().installed.map { it.id }.toSet()
-                            ids.filter { it !in installed }.forEach { id ->
-                                val offer = com.kingzcheung.xime.settings.CellDictionaryCatalog.offers.firstOrNull { it.id == id }
-                                    ?: error("not installed and not in the catalog: $id")
-                                store.install(manager.download(app, offer), offer)
-                            }
-                            val state = store.read()
-                            state.installed.forEach { store.select(it.id, it.id in ids) }
-                            store.selectEnglish(english)
-                            com.kingzcheung.xime.rime.RimeConfigHelper.applyCellDictionaries(app)
-                            val after = store.read()
-                            check(after.applied == ids && after.appliedEnglish == english) { "applied ${after.applied}" }
-                            "ok words=${after.installed.filter { it.id in ids }.sumOf { it.count }}"
-                        }
-                    }.getOrElse { "failed: ${it.message}" }
-                    Log.i(TAG, "cell_set: $cellLast")
-                    cellApplying = false
-                }
-                report("cell_set: started")
-            }
-            "cell_remove" -> {
-                if (cellApplying) { report("busy: still applying"); return }
-                val store = com.kingzcheung.xime.settings.CellDictionaryManager.store(app)
-                val ids = intent.getStringExtra("ids").orEmpty().split(",").filter { it.isNotBlank() }
-                report("cell_remove: " + ids.joinToString(" ") { id -> "$id=" + runCatching { store.remove(id); "removed" }
-                    .getOrElse { "kept(${it.message})" }.replace(' ', '_') })
-            }
+            "cell_state", "cell_set", "cell_remove" -> report("unsupported: cell dictionaries removed")
             "enter_info" -> report(EnterProbe.describe(EnterProbe.service?.get()?.currentInputEditorInfo))
             "enter_probe" -> {
                 val pending = goAsync()
@@ -348,7 +299,7 @@ class DevLearningReceiver : BroadcastReceiver() {
         /** cell_set runs on its own thread; cell_state reports these. */
         @Volatile var cellApplying = false
         @Volatile var cellLast = "none"
-        const val ACTION = "com.cyletix.cyime.DEV_LEARNING"
+        const val ACTION = "com.hypy.ime.DEV_LEARNING"
         const val TAG = "DevLearning"
         const val SETTINGS_PREFS = "kime_settings"
         const val SETTINGS_FILE = "kime_settings.json"

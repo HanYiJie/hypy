@@ -64,7 +64,7 @@ import java.util.Locale
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
+fun BackupSettingsContent(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 和其他开关一样记住选择（以前只存在页面状态里，退出再进来就变回关）。
@@ -327,7 +327,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                             Button(
                                 onClick = {
                                     val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                                    exportLauncher.launch("CyIME备份-$date.zip")
+                                    exportLauncher.launch("HyPy备份-$date.zip")
                                 },
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -353,7 +353,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                             }
                         }
                         Text(
-                            text = "备份只存到你选的位置；要传到网盘，用下面的 WebDAV。",
+                            text = "备份只存到你选的位置。",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline
                         )
@@ -387,7 +387,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                             Button(
                                 onClick = {
                                     val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                                    keyExport.launch("CyIME-按键配置-$date${KeySettingsBackup.FILE_SUFFIX}")
+                                    keyExport.launch("HyPy-按键配置-$date${KeySettingsBackup.FILE_SUFFIX}")
                                 },
                                 modifier = Modifier.weight(1f).testTag("backup-keys-export"),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
@@ -439,7 +439,7 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { portableExport.launch("CyIME-Android.json") },
+                            Button(onClick = { portableExport.launch("HyPy-Android.json") },
                                 modifier = Modifier.weight(1f), enabled = !busy) {
                                 Text(if (busyOp == "writeJson") "导出中…" else "导出 JSON")
                             }
@@ -453,20 +453,6 @@ fun BackupSettingsContent(onBack: () -> Unit, onOpenWebDav: () -> Unit = {}) {
                 }
             )
 
-            SettingsSection(
-                title = "云端",
-                content = {
-                    val configured = remember { com.kingzcheung.xime.webdav.WebDav.isConfigured(context) }
-                    SettingsItem(
-                        icon = Icons.TwoTone.Sync,
-                        title = "WebDAV 云端备份",
-                        subtitle = "填一次服务器，备份传到网盘，剪贴板同步也能用",
-                        onClick = onOpenWebDav,
-                        showArrow = true,
-                        status = if (configured) "已设置" else "未设置",
-                    )
-                }
-            )
         }
     }
 }

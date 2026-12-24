@@ -48,7 +48,6 @@ val checkCharacterCoverage by tasks.registering {
     val syllableLists = listOf(
         "src/main/jni/librime-t9/src/t9_pinyin_map.cc",                      // 九键左栏、数字切音节
         "src/main/java/com/kingzcheung/xime/settings/DoublePinyinScheme.kt", // 自定义双拼
-        "src/main/java/com/kingzcheung/xime/settings/TxtCellDictionary.kt",  // 导入拼音连写的词库
         "src/main/assets/rime_chinese/lua/cyime_wubi_topup.lua",             // 五笔拼音混输顶屏
         "data/cyime_single_syllable.lua",                                    // 整音节单字靠前
         "src/main/assets/glide_pinyin.txt",                                  // 滑行

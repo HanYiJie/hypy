@@ -19,15 +19,14 @@ internal object HandwritingFullscreenMemory {
         if (prefs.getBoolean(KEY, false) != fullscreen) prefs.edit().putBoolean(KEY, fullscreen).apply()
     }
 
-    /** 回到手写时要不要直接全屏：只在手写页、键盘完整显示（非工具栏、非语音悬浮条、非调尺寸、非设置页预览）时恢复。 */
+    /** 回到手写时要不要直接全屏：只在手写页、键盘完整显示（非工具栏、非调尺寸、非设置页预览）时恢复。 */
     fun shouldRestore(
         remembered: Boolean,
         handwritingPage: Boolean,
         alreadyExpanded: Boolean,
         compact: Boolean,
-        voiceCollapsed: Boolean,
         resizing: Boolean,
         settingsPreview: Boolean,
-    ): Boolean = remembered && handwritingPage && !alreadyExpanded && !compact && !voiceCollapsed &&
+    ): Boolean = remembered && handwritingPage && !alreadyExpanded && !compact &&
         !resizing && !settingsPreview
 }

@@ -34,7 +34,6 @@ import androidx.compose.material.icons.twotone.Build
 import androidx.compose.material.icons.twotone.CloudDownload
 import androidx.compose.material.icons.twotone.Description
 import androidx.compose.material.icons.twotone.Extension
-import androidx.compose.material.icons.twotone.GraphicEq
 import androidx.compose.material.icons.twotone.Info
 import androidx.compose.material.icons.twotone.Keyboard
 import androidx.compose.material.icons.twotone.MoreHoriz
@@ -90,10 +89,10 @@ fun SettingsMainContent(
     onNavigateToModelLocal: () -> Unit = {},
     onNavigateToHandwritingTraining: () -> Unit = {},
     onNavigateToSmartPrediction: () -> Unit,
-    onNavigateToSpeechToText: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onNavigateToClipboard: () -> Unit = {},
     onNavigateToBackup: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER")
     onNavigateToHardwareKeyboard: () -> Unit = {},
     onNavigateToLanguages: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit = {},
@@ -109,18 +108,10 @@ fun SettingsMainContent(
         }
     }
     val waitingModelBytes by com.kingzcheung.xime.model.DefaultModelInstaller.waitingForWifiBytes.collectAsState()
-    val updateState by com.kingzcheung.xime.update.AppUpdater.state.collectAsState()
-    LaunchedEffect(Unit) { com.kingzcheung.xime.update.AppUpdater.checkIfDue(context) }
-    val skippedUpdate by com.kingzcheung.xime.update.AppUpdater.skipped.collectAsState()
-    val updatePrompt = rememberAppUpdatePrompt()
-    AppUpdatePromptDialogs(updatePrompt)
+    // 自用裁剪：不检查上游更新、不弹更新说明。
     // 轻量版没装好整句模型时首页顶上一行进度（12-14 他：必定装上，不再问「以后再说」）。
     val sentenceModel by com.kingzcheung.xime.model.SentenceModelGuarantee.status.collectAsState()
     LaunchedEffect(Unit) { com.kingzcheung.xime.model.SentenceModelGuarantee.ensure(context) }
-    var showReleaseNotesNotice by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        showReleaseNotesNotice = withContext(Dispatchers.IO) { com.kingzcheung.xime.update.ReleaseNotes.shouldPromptNow(context) }
-    }
     val density = LocalDensity.current
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val imeBottomDp = with(density) { imeBottomPx.toDp() }
@@ -187,29 +178,6 @@ fun SettingsMainContent(
                         onClick = { com.kingzcheung.xime.model.DefaultModelInstaller.allowMeteredDownload(context) }
                     )
                 })
-            }
-            pendingUpdate(updateState)
-                // 跳过的版本不在首页提示；已经开始下载的照常显示进度。
-                ?.takeIf { updateState !is com.kingzcheung.xime.update.AppUpdateState.Available ||
-                    !com.kingzcheung.xime.update.AppUpdater.isSkipped(it, skippedUpdate) }
-                ?.let { release ->
-                    item {
-                        AppUpdateHomeNotice(updateState, release,
-                            onShowNotes = { updatePrompt.notesFor = release },
-                            onOpenAbout = onNavigateToAbout)
-                    }
-                }
-            if (showReleaseNotesNotice) item {
-                ReleaseNotesHomeNotice(
-                    onOpen = {
-                        showReleaseNotesNotice = false
-                        onNavigateToRoute(SettingsRoutes.ReleaseNotes)
-                    },
-                    onDismiss = {
-                        showReleaseNotesNotice = false
-                        com.kingzcheung.xime.update.ReleaseNotes.markSeen(context)
-                    },
-                )
             }
             if (searchQuery.isNotBlank()) item {
                 SettingsSearchResults(searchQuery) { entry ->
@@ -283,15 +251,6 @@ fun SettingsMainContent(
                         onClick = { onNavigateToRoute("${SettingsRoutes.LayoutDisplay}?page=gestures") },
                         showArrow = true
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsItem(icon = Icons.TwoTone.KeyboardAlt, title = stringResource(R.string.item_hardware_title), searchKey = "物理键盘",
-                        subtitle = stringResource(R.string.item_hardware_summary), onClick = onNavigateToHardwareKeyboard,
-                        status = if (entryStatus.keyboardConnected) stringResource(R.string.status_connected) else stringResource(R.string.status_not_connected),
-                        statusTone = if (entryStatus.keyboardConnected) SettingsStatusTone.OK else SettingsStatusTone.NEUTRAL)
                 })
             }
 
@@ -358,25 +317,6 @@ fun SettingsMainContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    // 首页这一行右边就是语音开关，点开关直接开关语音，点行进语音页（用户 10-20 要求恢复）。
-                    var sttEnabled by remember(entryStatus.sttEnabled) { mutableStateOf(entryStatus.sttEnabled) }
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.GraphicEq,
-                        title = stringResource(R.string.item_speech_title), searchKey = "语音转文本",
-                        subtitle = stringResource(R.string.item_speech_summary),
-                        checked = sttEnabled,
-                        showArrow = true,
-                        onClick = onNavigateToSpeechToText,
-                        onCheckedChange = { enabled ->
-                            sttEnabled = enabled
-                            SettingsPreferences.setSttEnabled(context, enabled)
-                        }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
                     SettingsItem(
                         icon = Icons.TwoTone.Draw,
                         title = stringResource(R.string.item_handwriting_title), searchKey = "手写",
@@ -419,19 +359,8 @@ fun SettingsMainContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    SettingsItem(
-                        icon = Icons.TwoTone.Tune,
-                        title = stringResource(R.string.item_setup_guide_title), searchKey = "按设备推荐配置",
-                        subtitle = stringResource(R.string.item_setup_guide_summary),
-                        onClick = { onNavigateToRoute(SettingsRoutes.SetupGuide) },
-                        showArrow = true
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
                     // 备份、性能与省电、界面语言收进「其他设置」（11-02「系统塞得太多了」）。
+                    // 纯离线：已去掉「按设备推荐配置」。
                     SettingsItem(
                         icon = Icons.TwoTone.MoreHoriz,
                         title = stringResource(R.string.item_other_title), searchKey = "其他设置",
@@ -447,7 +376,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Info,
-                        title = stringResource(R.string.item_about_title), searchKey = "关于 CyIME",
+                        title = stringResource(R.string.item_about_title), searchKey = "关于 HyPy",
                         subtitle = stringResource(R.string.item_about_summary),
                         onClick = onNavigateToAbout,
                         showArrow = true
@@ -479,7 +408,7 @@ internal fun readMainEntryStatus(context: android.content.Context): MainEntrySta
         keyboardConnected = com.kingzcheung.xime.service.hasPhysicalTextKeyboard(devices,
             com.kingzcheung.xime.settings.HardwareKeyboardPreferences.typedKeyboards(context)),
         themeName = if (glass) context.getString(R.string.status_glass_suffix, theme) else theme,
-        sttEnabled = SettingsPreferences.isSttEnabled(context),
+        sttEnabled = false,
     )
 }
 

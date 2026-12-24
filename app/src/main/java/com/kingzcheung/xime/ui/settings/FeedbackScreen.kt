@@ -87,8 +87,8 @@ import java.util.Date
 import java.util.Locale
 
 private const val TAG = "FeedbackScreen"
-private const val GITHUB_ISSUES_URL = "https://github.com/Cyletix/CyIME/issues"
-private const val GITHUB_NEW_ISSUE_URL = "https://github.com/Cyletix/CyIME/issues/new"
+/** 自用裁剪：反馈入口指向维护者主页，不再链向上游 CyIME Issues。 */
+private const val FEEDBACK_HOME_URL = com.kingzcheung.xime.update.AppUpdateCatalog.OWNER_PAGE
 /** 页面里看日志只显示最后这么多字（整份照样发出去）。 */
 private const val PREVIEW_CHARS = 200_000
 
@@ -200,12 +200,12 @@ fun FeedbackScreen(onBack: () -> Unit) {
                     onStopAlways = { Feedbacks.stopAlways(app) })
                 SettingsNote("日志仅记录键盘功能的使用情况、错误信息和所在应用。" +
                     "输入内容会在记录前替换为字数标记（如“〔3字〕”）。无痕模式和密码框中不记录。日志保存在本机，发送前可预览。")
-                SettingsSection(title = "公开问题追踪") {
+                SettingsSection(title = "联系维护者") {
                     SettingsItem(
                         icon = Icons.TwoTone.BugReport,
-                        title = "GitHub Issues",
-                        subtitle = "查看已知问题与修复进度，或直接在 GitHub 提交反馈",
-                        onClick = { uriHandler.openUri(GITHUB_ISSUES_URL) },
+                        title = "维护者主页",
+                        subtitle = "github.com/HanYiJie（本裁剪版不链向上游 Issues）",
+                        onClick = { uriHandler.openUri(FEEDBACK_HOME_URL) },
                         showArrow = true,
                     )
                 }
@@ -383,13 +383,6 @@ private fun FeedbackForm(initial: List<String>, recordings: List<Recording>, onB
                         scope.launch {
                             try {
                                 val r = report()
-                                if (chosen.isNotEmpty()) {
-                                    clipboard.setText(AnnotatedString(r.toShareText(BuildConfig.VERSION_NAME, System.currentTimeMillis())))
-                                    com.kingzcheung.xime.ui.i18n.UiToast.makeText(
-                                        context, "完整诊断内容已复制到剪贴板，可在 GitHub Issue 中粘贴", android.widget.Toast.LENGTH_LONG,
-                                    ).show()
-                                }
-                                val title = problem.trim().lineSequence().firstOrNull().orEmpty().take(80)
                                 val body = buildString {
                                     append("### 问题描述\n")
                                     append(problem.trim()).append("\n\n")
@@ -398,24 +391,26 @@ private fun FeedbackForm(initial: List<String>, recordings: List<Recording>, onB
                                         append(steps.trim()).append("\n\n")
                                     }
                                     append("### 环境信息\n")
-                                    append("- CyIME 版本：").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.GIT_HASH).append(")\n")
+                                    append("- HyPy 版本：").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.GIT_HASH).append(")\n")
                                     if (summary.isNotBlank()) append("- 设备与设置：").append(summary).append('\n')
-                                    if (chosen.isNotEmpty()) append("\n> 脱敏运行日志已复制到剪贴板，可在此粘贴补充。\n")
+                                    if (chosen.isNotEmpty()) {
+                                        append("\n### 脱敏运行日志\n")
+                                        append(r.toShareText(BuildConfig.VERSION_NAME, System.currentTimeMillis()))
+                                    }
                                 }
-                                val url = android.net.Uri.parse(GITHUB_NEW_ISSUE_URL).buildUpon()
-                                    .appendQueryParameter("title", title)
-                                    .appendQueryParameter("body", body)
-                                    .build().toString()
-                                uriHandler.openUri(url)
+                                // 尚无独立 Issues 仓：复制正文并打开维护者主页。
+                                clipboard.setText(AnnotatedString(body))
+                                uriHandler.openUri(FEEDBACK_HOME_URL)
+                                snackbar.showSnackbar(UiTexts.text(context, "反馈正文已复制，已打开维护者主页"))
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (e: Exception) {
-                                FileLogger.e(TAG, "open github issue failed", e)
-                                snackbar.showSnackbar(UiTexts.text(context, "打开 GitHub 失败：${e.message ?: "未知错误"}"))
+                                FileLogger.e(TAG, "open maintainer page failed", e)
+                                snackbar.showSnackbar(UiTexts.text(context, "打开失败：${e.message ?: "未知错误"}"))
                             }
                         }
                     }
-                }) { Text("提 GitHub Issue") }
+                }) { Text("打开维护者主页") }
                 OutlinedButton(enabled = ready, modifier = Modifier.weight(1f), onClick = {
                     withConsent {
                         scope.launch {

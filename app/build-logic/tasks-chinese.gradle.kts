@@ -514,10 +514,7 @@ val prepareChineseDictionaries by tasks.registering {
             .filter { it.isNotEmpty() }.withIndex().filter { it.index < 3000 || it.value.length >= 5 }
             .associate { it.value to maxOf(1, 3000 - it.index) }
         val english = linkedMapOf<String, String>()
-        val english14 = linkedMapOf<String, String>()
         val digits = "22233344455566677778889999"
-        // 14 keys: letter pairs share a key sent as its capital (qw → Q …); l and m are keys of their own.
-        val keys14 = "ABCDEDGGUJJlmBOOQEATUCQZTZ"
         for (source in listOf("en_ext", "en")) {
             File(root, "en_dicts/$source.dict.yaml").useLines { lines ->
                 var body = false
@@ -534,7 +531,7 @@ val prepareChineseDictionaries by tasks.registering {
                             // en_ext is upstream's curated internet/brand list (ChatGPT, Minecraft); from the
                             // full word list keep common words and two-letter capitals (QQ, AI, PC).
                             // The rest of the full list (fuck, shit…: 26 keys type every one of them) at the lowest
-                            // weight, from four letters up so short codes stay Chinese; before, 九键/14 键 could not
+                            // weight, from four letters up so short codes stay Chinese; before, 九键 could not
                             // type them at all.
                             val weight = commonEnglish[fields[0].lowercase(java.util.Locale.ROOT)]
                                 ?: fields.getOrNull(2)?.toIntOrNull()?.takeIf { source == "en_ext" && it > 0 }
@@ -549,12 +546,6 @@ val prepareChineseDictionaries by tasks.registering {
                                 if (code.length < 2) continue
                                 val row = fields[0] + "\t" + code + "\t" + weight
                                 english.putIfAbsent(fields[0] + "\t" + code, row)
-                                // 14 keys have no digit keys in letter mode: letters only.
-                                val letters = spelling.lowercase(java.util.Locale.ROOT).filter { it in 'a'..'z' || it in '0'..'9' }
-                                if (letters.all { it in 'a'..'z' }) {
-                                    val code14 = letters.map { keys14[it - 'a'] }.joinToString("")
-                                    english14.putIfAbsent(fields[0] + "\t" + code14, fields[0] + "\t" + code14 + "\t" + weight)
-                                }
                             }
                         }
                     }
@@ -613,8 +604,6 @@ val prepareChineseDictionaries by tasks.registering {
                 val code = letters.map { digits[it - 'a'] }.joinToString("")
                 val weight = mixedWeight(fields[0])
                 english.putIfAbsent(fields[0] + "\t" + code, fields[0] + "\t" + code + "\t" + weight)
-                val code14 = letters.map { keys14[it - 'a'] }.joinToString("")
-                english14.putIfAbsent(fields[0] + "\t" + code14, fields[0] + "\t" + code14 + "\t" + weight)
             }
         }
         // 26 keys' mixed words, learned (2026-11-09「打 bzhan 选了 B站 记不住」): upstream reads en_dicts/cn_en.txt as a
@@ -675,7 +664,7 @@ val prepareChineseDictionaries by tasks.registering {
         }
         // These acronyms stay out of sentences: on 14 keys their letters are the start of everyday pinyin (ACG = the keys
         // of chi f, xia ch), so 回家吃饭 showed 规矩ACG halfway (12-14, 29 of 2000 chat sentences; 0 without them, no final
-        // first choice changed). Typed on their own they still come up, from cyime_cn_en and cyime_k14_english.
+        // first choice changed). Typed on their own they still come up, from cyime_cn_en.
         val aloneOnly = setOf("ACG", "UED", "CET", "OOC")
         val sentenceMixedWords = cnEnWords.mapNotNull { row ->
             val (text, code, weight) = row.split('\t')
@@ -755,10 +744,6 @@ val prepareChineseDictionaries by tasks.registering {
             "# Generated from bundled rime-ice en_dicts; licenses retained alongside sources.\n" +
             "---\nname: cyime_t9_english\nversion: \"1\"\nsort: by_weight\n...\n" +
             english.values.joinToString("\n", postfix = "\n"))
-        File(root, "cyime_k14_english.dict.yaml").writeText(
-            "# Generated from bundled rime-ice en_dicts; licenses retained alongside sources.\n" +
-            "---\nname: cyime_k14_english\nversion: \"1\"\nsort: by_weight\n...\n" +
-            english14.values.joinToString("\n", postfix = "\n"))
         // English words scheme (assets/rime_chinese/cyime_english.schema.yaml): letters compose first and the
         // word is chosen from candidates, like pinyin. The bundled frequency-ordered english.txt gives the common
         // words their order (rank 1 weighs 10000), spelled the way rime-ice spells them where it only has a
@@ -1069,9 +1054,8 @@ val prepareChineseDictionaries by tasks.registering {
         check(baseSchema.contains("    - cyime_mixed_input\n    - lua_translator@*cyime_rare_chars\n")) {
             "Upstream rime_ice translator list changed"
         }
-        // The 14-key and 注音 schemas (assets/rime_chinese) repeat these sentence rules; keep them the same list.
-        // Compare complete lines so Windows checkouts and files without a final newline work too.
-        for (schema in listOf("pinyin_14jian", "double_pinyin_flypy_14jian", "cyime_zhuyin")) check(file("src/main/assets/rime_chinese/$schema.schema.yaml").readLines()
+        // 注音 schema 与 app/data 粒子列表保持一致（14 键 schema 已移除）。
+        for (schema in listOf("cyime_zhuyin")) check(file("src/main/assets/rime_chinese/$schema.schema.yaml").readLines()
             .contains("  sentence_position_final_only: [${particles.joinToString(", ")}]")) {
             "$schema.schema.yaml sentence_position_final_only differs from app/data particle lists"
         }
@@ -1355,26 +1339,6 @@ val prepareChineseDictionaries by tasks.registering {
             // 80 is the app's own limit for the pause pass (ImeSessionController). Typo set (typo-correction-1214): omission
             // rescued in the first five 18%→20%, extra key 14%→18%, sentences typed right unchanged.
             "\ncyime_omission_schema: $pauseId\n\ncyime_pause_correction:\n  margin: 3.0\n  max_keys: 80\n")
-        // 14-key full pinyin after a pause (2026-11-20, 九键14键纠错方案 A): 14 keys had no correction at all. The input
-        // is merged keys (QETUOADGJZCB, l and m alone), so this prism spells every syllable with merged keys only and
-        // adds it with one key left out, one key pressed twice and two keys typed in the wrong order, inside one
-        // syllable, as fuzzy spellings like the double pinyin pause prism (the reading as typed keeps the lead). Marked
-        // with ~ until all rules have run so that one edit cannot feed another (as cyime_digit_edit). It is read only
-        // after a pause and gated by the word model (cyime_pause_correction in assets/rime_chinese/pinyin_14jian.schema.yaml);
-        // letters: one key a letter, so the slip kind (and its switch) comes from the reading's letters against the keys.
-        val k14PauseId = "cyime_pause_14jian"
-        val k14Key = "[A-Zlm]"
-        File(root, "$k14PauseId.schema.yaml").writeText(buildString {
-            append("schema:\n  schema_id: $k14PauseId\n  name: 14键停顿纠错索引\n  version: '1'\n")
-            append("translator:\n  dictionary: rime_ice\n  prism: $k14PauseId\n  enable_user_dict: false\n")
-            append("speller:\n  alphabet: QETUOADGJZCBlm\n  delimiter: \" '\"\n  algebra:\n")
-            append("    - erase/^[A-Z]\$/\n")
-            append("    - xlit/qwertyuiopasdfghjkzxcvbn/QQEETTUUOOAADDGGJJZZCCBB/\n")
-            for (i in 0..5) append("    - fuzz/^($k14Key{$i})$k14Key($k14Key${if (i == 0) "+" else "*"})\$/~\$1\$2/\n")
-            for (i in 0..5) append("    - fuzz/^($k14Key{$i})($k14Key)($k14Key*)\$/~\$1\$2\$2\$3/\n")
-            for (i in 0..4) append("    - fuzz/^($k14Key{$i})($k14Key)($k14Key)($k14Key*)\$/~\$1\$3\$2\$4/\n")
-            append("    - xform/^~//\n")
-        })
         // Built-in letter arrangements (settings/BuiltinLetterLayouts.kt): same schema, own ID and name.
         for ((id, name) in listOf("pinyin_qwjrtk" to "QWJRTK（双拇指）", "pinyin_cyletix10" to "Cyletix10（实验）",
                 "pinyin_colemak" to "Colemak", "pinyin_typewise" to "Typewise")) {

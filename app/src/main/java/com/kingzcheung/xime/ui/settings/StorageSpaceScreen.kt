@@ -87,7 +87,6 @@ fun StorageSpaceScreen(
     val viewModel: StorageSpaceViewModel = viewModel()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val memory by viewModel.memory.collectAsStateWithLifecycle()
-    val releasingVoice by viewModel.releasingVoice.collectAsStateWithLifecycle()
     // 从性能与省电、模型管理回来时重新量一次。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshMemory() }
     val cleaningId by viewModel.cleaningId.collectAsStateWithLifecycle()
@@ -153,8 +152,7 @@ fun StorageSpaceScreen(
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
             item {
-                MemorySection(memory, releasingVoice, onRelease = viewModel::releaseVoice,
-                    onNavigateToPerformance = onNavigateToPerformance)
+                MemorySection(memory, onNavigateToPerformance = onNavigateToPerformance)
             }
             item {
                 LocalStorageSection(
@@ -349,14 +347,11 @@ private fun StorageBreakdownBar(categories: List<StorageStats.Category>, totalBy
 }
 
 /**
- * 运行内存（用户 11-04「更多对内存的控制和指示」）：CyIME 每个进程占多少、本机还剩多少；
- * 语音模型在内存里时可以立刻释放。系统不足时会自己先收回后台的语音进程。
+ * 运行内存（用户 11-04「更多对内存的控制和指示」）：CyIME 每个进程占多少、本机还剩多少。
  */
 @Composable
 private fun MemorySection(
     memory: MemoryStats.Snapshot?,
-    releasing: Boolean,
-    onRelease: () -> Unit,
     onNavigateToPerformance: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -378,7 +373,7 @@ private fun MemorySection(
                 style = MaterialTheme.typography.bodySmall,
                 color = if (memory.lowMemory) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
-            memory.processes.forEach { process ->
+            memory.processes.filterNot { it.isVoice }.forEach { process ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(process.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Text(
@@ -386,17 +381,8 @@ private fun MemorySection(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    if (process.isVoice) TextButton(enabled = !releasing, onClick = onRelease) {
-                        if (releasing) CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                        else Text("释放")
-                    }
                 }
             }
-            if (memory.voice == null) Text(
-                text = "语音模型没在内存里",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -410,7 +396,7 @@ private fun MemorySection(
             Column(Modifier.weight(1f)) {
                 Text("性能与省电", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 Text(
-                    "语音模型空闲多久从内存卸掉",
+                    "按键动效、炫光和内存保留时间",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -430,11 +416,8 @@ internal fun storageClearShown(clearable: Boolean, sizeBytes: Long, cleaning: Bo
 
 private fun categoryIcon(id: String): ImageVector = when (id) {
     StorageStats.ID_MODELS -> Icons.TwoTone.Memory
-    StorageStats.ID_SPEECH_TUNING -> Icons.TwoTone.GraphicEq
     StorageStats.ID_PERSONAL_HANDWRITING -> Icons.TwoTone.Draw
     StorageStats.ID_HANDWRITING_SAMPLES -> Icons.TwoTone.Draw
-    StorageStats.ID_SAVED_CAPTIONS -> Icons.TwoTone.ClosedCaption
-    StorageStats.ID_SPEAKER -> Icons.TwoTone.RecordVoiceOver
     StorageStats.ID_DEV_EXPORTS -> Icons.TwoTone.Folder
     StorageStats.ID_SCHEMA_CACHE -> Icons.TwoTone.CloudDownload
     StorageStats.ID_SCHEMAS -> Icons.TwoTone.Description
@@ -448,19 +431,13 @@ private fun categoryIcon(id: String): ImageVector = when (id) {
 
 private fun clearConfirmText(id: String): String = when (id) {
     StorageStats.ID_MODELS ->
-        "删除已下载的整句、手写和语音模型？重新下载前对应离线功能不可用。"
-    StorageStats.ID_SPEECH_TUNING ->
-        "删除本机保存的全部语音调优录音片段？不影响语音识别功能。"
+        "删除已下载的整句与手写模型？重新下载前对应离线功能不可用。"
     StorageStats.ID_PERSONAL_HANDWRITING ->
         "删除导入本机的个人手写与公式模型？删除后将回退到内置或已下载模型。"
     StorageStats.ID_HANDWRITING_SAMPLES ->
         "删除本机录制的手写训练样本与外置题库？已导出的样本不受影响，日常手写识别不受影响。"
-    StorageStats.ID_SAVED_CAPTIONS ->
-        "删除应用私有目录中保存的实时字幕记录？系统「下载」公共目录中的文件不受影响。"
     StorageStats.ID_DEV_EXPORTS ->
         "清理外部目录中的导出快照与临时数据？不影响当前生效的词库和设置。"
-    StorageStats.ID_SPEAKER ->
-        "删除实时字幕保存的说话人声纹特征？之后开启区分说话人时会重新建立。"
     StorageStats.ID_SCHEMA_CACHE ->
         "清除输入方案编译缓存？不影响词库和自定义配置，下次启动自动重建。"
     StorageStats.ID_MARKET_PACKAGES ->

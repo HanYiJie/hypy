@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 internal fun clipboardPanelCanExpand(page: KeyboardPage, resizing: Boolean, compact: Boolean): Boolean =
     !resizing && !compact && (page as? KeyboardPage.Overlay)?.route.let {
         it is OverlayRoute.Clipboard || it is OverlayRoute.SplitWords ||
-            it is OverlayRoute.ClipboardTranslate || it is OverlayRoute.ToolbarCustomize
+            it is OverlayRoute.ToolbarCustomize
     }
 
 internal data class ClipboardPanelBounds(val collapsed: Int, val expanded: Int) {

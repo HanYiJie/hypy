@@ -112,7 +112,6 @@ import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
 import com.kingzcheung.xime.association.AssociationService
 import com.kingzcheung.xime.clipboard.ClipboardManager
-import com.kingzcheung.xime.clipboard.sync.ClipboardSyncBridge
 import com.kingzcheung.xime.plugin.ExtensionManager
 import com.kingzcheung.xime.plugin.core.api.TOOL_PANEL_SETTINGS_ACTION
 import com.kingzcheung.xime.plugin.core.api.TOOL_PANEL_EDIT_ACTION
@@ -121,7 +120,6 @@ import com.kingzcheung.xime.plugin.core.api.ToolPlugin
 import com.kingzcheung.xime.plugin.core.api.ToolResult
 import com.kingzcheung.xime.plugin.core.lua.PluginEvent
 import com.kingzcheung.xime.plugin.core.runtime.PluginManager
-import com.kingzcheung.xime.speech.RecognitionState
 import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.rime.RimeEngine
 import com.kingzcheung.xime.rime.T9InputController
@@ -201,19 +199,13 @@ data class T9PartialSegment(val text: String, val pinyin: String)
 class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner, ActionExecutor {
 
     companion object {
-        /** 键盘与语音悬浮条互换、悬浮条进出时内容下沉/上浮的距离。 */
         private const val CONTENT_SHIFT_DP = 24f
-        /** App 收起键盘后等这么久再弹出悬浮条：翻看时 App 可能连续收起几次。 */
-        private const val VOICE_PILL_RESHOW_DELAY_MS = 400L
         /** 收起键盘后等系统下滑动画播完再拆玻璃模糊窗口（动画约 0.2–0.4 秒）。 */
         private const val GLASS_BLUR_HIDE_DELAY_MS = 1_000L
         /** 键盘收起后多久卸载手写模型：游戏、聊天里一句一句发，收起再弹出通常在这之内。 */
         private const val HANDWRITING_RELEASE_DELAY_MS = 30_000L
         /** 收起后多久让键盘界面停下：收起动画和收起时的界面清理都在这之内做完。 */
         private const val HIDDEN_QUIET_DELAY_MS = 1_500L
-        private const val VOICE_PILL_SHOW_TIMEOUT_MS = 1500L
-        /** 悬浮条出现、上一段收尾后稍等再开麦：避开键盘弹出动画和发送后输入框的重启。 */
-        private const val VOICE_PILL_RESUME_DELAY_MS = 500L
         internal const val TAG = "XimeInputMethodService"
         private const val DARK_MODE_LIGHT = 0
         private const val DARK_MODE_DARK = 1
@@ -293,8 +285,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }.also { com.kingzcheung.xime.stats.TouchStats.dropped(reason) }
     
     internal lateinit var clipboardManager: ClipboardManager
-
-    internal var clipboardSyncBridge: ClipboardSyncBridge? = null
     
     internal lateinit var keyboardContainer: VoiceKeyboardContainer
     
@@ -367,8 +357,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     internal val glideRimePreview = mutableStateOf<com.kingzcheung.xime.rime.RimeProcessResult?>(null)
     internal val glideEnglishPreview = mutableStateOf<com.kingzcheung.xime.ui.keyboard.GlideEnglishPreview?>(null)
     private val clipboardItemsState = mutableStateOf<List<com.kingzcheung.xime.clipboard.ClipboardItem>>(emptyList())
-    private val voiceAmplitudeState = mutableFloatStateOf(0f)
-    private val voiceSpectrumState = mutableStateOf(FloatArray(16))
     /** 实体键盘 Caps Lock 状态，按键事件到达即更新，供收起栏显示 ⇪。 */
     private val hardwareCapsLockState = mutableStateOf(false)
     private val quickSendItemsState = mutableStateOf<List<com.kingzcheung.xime.clipboard.ClipboardItem>>(emptyList())
@@ -449,7 +437,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     internal fun keyboardBottomSpaceDp(state: InputUIState): Int = imeBottomSpaceDp(
-        if (state.isFloatingMode || state.isCompact || state.voiceCollapsed) bottomInsetPxState.value
+        if (state.isFloatingMode || state.isCompact ) bottomInsetPxState.value
         else fixedBottomInsetPxState.value,
         resources.displayMetrics.density,
     )
@@ -508,7 +496,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 Intent.ACTION_SCREEN_OFF -> false
                 else -> return
             }
-            clipboardSyncBridge?.setKeyboardVisible(on)
             if (::clipboardManager.isInitialized) clipboardManager.images.setKeyboardVisible(on)
         }
     }
@@ -654,8 +641,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 物理键盘候选长按/右键操作菜单打开期间，全屏拦截点击用于点选菜单或点空白处收起，不夺宿主焦点。 */
     private var hardwareCandidateMenuOpen = false
     /** 语音悬浮条正在拖动或归位：这期间 App 的留空停在拖动前，停稳后再按新位置改一次。 */
-    private var voicePillMoving = false
-    private var voicePillReserveTop: Int? = null
     private var hardwareCandidateBounds: android.graphics.Rect? = null
     private var hardwarePreeditBounds: android.graphics.Rect? = null
     private val glassBlurWindows = mutableMapOf<String, ImeGlassBlurWindow>()
@@ -802,7 +787,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 语音悬浮条、实体键盘浮条时键盘不在屏幕上：不要键盘那块模糊。原来留着收起前量到的键盘位置，
         // 拖悬浮条、柔化顶边切换等一调到这里就把它放回来，键盘容器在窗口里的位置又变了，整块模糊挪到屏幕最上面，
         // 糊住 App 上半截（用户 11-22 手机截图：开了语音浮窗后上面一大块变模糊）。
-        val keyboardOffScreen = uiState.value.voiceCollapsed || uiState.value.isCompact
+        val keyboardOffScreen =  uiState.value.isCompact
         val card = withFilledSides(when {
             keyboardOffScreen -> null
             handwriting -> handwritingGlassControls
@@ -910,8 +895,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 keyboardPrefs.preeditStyle != SettingsPreferences.PREEDIT_STYLE_STRIP &&
                 !(state.isFloatingMode && com.kingzcheung.xime.ui.keyboard.isFloatingRotated(state.floatingRotation))
         } else false
-        val glassTopFeather = frostedGlassEnabled && softTopEdge && !roundedKeyboardTop && !state.isCompact &&
-            !state.voiceCollapsed && !state.isFloatingMode && !handwritingExpanded && !state.showKeyboardResize &&
+        val glassTopFeather = frostedGlassEnabled && softTopEdge && !roundedKeyboardTop && !state.isCompact && !state.isFloatingMode && !handwritingExpanded && !state.showKeyboardResize &&
             !popupPreeditTabActive
         androidx.compose.runtime.SideEffect {
             updateGlassPreeditCorners(
@@ -977,7 +961,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      */
     internal fun rememberedKeyboardPage(): com.kingzcheung.xime.keyboard.RememberedPage? {
         val state = uiState.value
-        if (state.isCompact || state.isVoiceMode || state.voiceCollapsed || state.handwritingExpanded) return null
+        if (state.isCompact || state.handwritingExpanded) return null
         return keyboardPageMemory.recall(keyboardPageMemoryOn())
     }
 
@@ -999,7 +983,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 放回收起时的样子。实体键盘浮条、语音、手写全屏时不放（和 [rememberedKeyboardPage] 一样）。 */
     private fun restoreKeptKeyboard(kept: com.kingzcheung.xime.viewmodel.HiddenKeyboard) {
         val state = uiState.value
-        if (state.isCompact || state.isVoiceMode || state.voiceCollapsed || state.handwritingExpanded) return
+        if (state.isCompact || state.handwritingExpanded) return
         if (!com.kingzcheung.xime.settings.LayoutFeatures.supports(
                 com.kingzcheung.xime.settings.LayoutFeature.KEEP_STATE_ON_HIDE, state.inputProfile)) return
         // 开了「打开键盘时退出英文」（#404）：弹出后马上切回中文，英文的大写锁定不放回，免得带到中文键盘上。
@@ -1014,9 +998,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private var floatingWinX = 100
     private var floatingWinY = 300
     
-    internal var isTrackingVoiceButtons = false
-    internal var voiceRecordingStarted = false
-    private var pendingVoiceAction: (() -> Unit)? = null
     internal var composeViewRef: View? = null
     internal var lastClearedText: String = ""
     internal var lastClearedComposition: ClearedComposition? = null
@@ -1172,118 +1153,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         PredictionManager.ScriptBridge(toSimplified = rimeEngine::toSimplified, toTraditional = rimeEngine::toTraditional)
     }
     
-    /** 这次说话写进哪个框：开始说话时焦点在翻译栏、剪贴板搜索这些键盘自己的输入框，就一直写那个框（11-11）。 */
-    private val voiceTarget = VoiceTarget(
-        focusedInternal = { uiState.value.inputTarget.editText() },
-        connectionFor = { box: android.widget.EditText -> schemaController.internalConnectionFor(box) },
-        host = { currentInputConnection },
-    )
 
-    internal val voiceRecognitionHandler = VoiceRecognitionHandler(
-        context = this,
-        onStateChanged = { newState -> uiState.value = newState },
-        getState = { uiState.value },
-        getInputConnection = { voiceTarget.connection() },
-        onRecordingStopped = { restoreAfterVoiceFinish() },
-        onVoiceComplete = {
-            val action = pendingVoiceAction
-            pendingVoiceAction = null
-            action?.invoke()
 
-            restoreAfterVoiceFinish()
-        },
-        onAmplitudeChanged = { amplitude ->
-            voiceAmplitudeState.floatValue = amplitude
-        },
-        onSpectrumChanged = { spectrum ->
-            voiceSpectrumState.value = spectrum
-        },
-        // 写进键盘自己的框时，应用输入框里没有语音的组合区，也不发到电脑。
-        onComposingWritten = { if (!voiceTarget.internal) markInputBoxComposing() },
-        remoteTyping = { if (voiceTarget.internal) null else remoteTypingSink() },
-        traditionalConverter = { if (traditionalChineseOutput()) rimeEngine::toTraditional else null },
-        onSessionStart = { voiceTarget.begin() },
-    )
 
-    /** 隔空输入开着、存过电脑时：说完的话发到电脑（RemoteTyping），开始说话时提示一次发到哪。 */
-    private fun remoteTypingSink(): ((String) -> Unit)? {
-        if (!SettingsPreferences.isSttRemoteTyping(this) || !com.kingzcheung.xime.clipboard.sync.RemoteTyping.available()) return null
-        voiceRecognitionHandler.showVoiceNotice("隔空输入：说的话发到" +
-            (com.kingzcheung.xime.clipboard.sync.RemoteTyping.knownComputer()?.let { " $it" } ?: "电脑"))
-        return { text -> com.kingzcheung.xime.clipboard.sync.RemoteTyping.send(text, ::onRemoteTyped) }
-    }
 
-    private fun onRemoteTyped(text: String, result: com.kingzcheung.xime.clipboard.sync.RemoteTypingSender.Result) {
-        when {
-            result.typed -> Unit
-            result.copied -> voiceRecognitionHandler.showVoiceNotice(
-                "${result.computer ?: "电脑"} 上当前不是 CyIME 输入框，已放到电脑剪贴板，按 Ctrl+V 粘贴")
-            else -> {
-                // 没发出去的话不能丢：放到手机剪贴板。
-                runCatching {
-                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("CyIME", text))
-                }
-                voiceRecognitionHandler.showVoiceNotice("没发到电脑：${result.error ?: "连不上电脑"}。这句已复制到手机剪贴板")
-            }
-        }
-    }
 
-    /**
-     * 结束语音会话的统一出口：停止预启动并进入收尾——等待引擎最终结果后提交，
-     * 超时回退提交部分结果（见 VoiceRecognitionHandler.finishRecognition）。
-     * 键盘状态在收尾完成时经 onVoiceComplete → [restoreAfterVoiceFinish] 恢复，
-     * 期间语音面板保持"正在识别..."显示，避免用户感知到结果被截断。
-     * 幂等：收尾已在进行中时重复调用自动跳过。
-     */
-    internal fun endVoiceSession() {
-        // 已经要求收尾：收尾期间点了发送也不再接着听（连续语音只接被发送打断的那句）。
-        if (uiState.value.isVoiceMode || voiceRecordingStarted) voiceEnding = true
-        voiceRecognitionHandler.cancelPreStart()
-        voiceRecognitionHandler.finishRecognition()
-    }
-
-    /** 按住空格说话上滑取消：停麦，撤掉这次已经写进输入框的字，迟到的识别结果也不再写。 */
-    internal fun cancelVoiceSession() {
-        voiceRecognitionHandler.discardSession()
-        voiceRecognitionHandler.cancelPreStart()
-        restoreAfterVoiceFinish()
-    }
-
-    /** 语音会话真正完成（最终结果已提交/超时兜底/出错）后恢复键盘状态。幂等。 */
-    internal fun restoreAfterVoiceFinish() {
-        if (uiState.value.isVoiceMode && uiState.value.voiceSticky) feedbackManager.playKeySound("voice_end")
-        // 兜底：会话结束的任何路径都确保录音已请求停止（幂等，正常松手路径
-        // recordingThread 已置空时直接返回）。UI 状态一旦清零，松手停止链就失效，
-        // 这里漏一次 stop 麦克风/引擎连接就会一直后台占用。
-        voiceRecognitionHandler.stopRecognition()
-        keyboardViewModel.exitVoice()
-        isTrackingVoiceButtons = false
-        voiceRecordingStarted = false
-        voiceAmplitudeState.floatValue = 0f
-        uiState.value = uiState.value.copy(
-            isVoiceMode = false,
-            voiceSticky = false,
-            voiceButtonState = VoiceButtonState(),
-            voiceRecognitionState = RecognitionState.IDLE,
-            voiceRecognizedText = "",
-            voiceAmplitude = 0f
-        )
-        voiceStopRequested = false
-        voiceEnding = false
-        voiceFieldHadText = false
-        voicePillAutoResumed.value = false
-        // 连续语音：听写因发送停下、焦点还在同一个输入框，收尾完就接着听（键盘上、悬浮条上都一样）。
-        if (voiceRelistenField != null) scheduleVoiceRelisten()
-        // 悬浮条是因为 App 收起键盘才出现的：听写结束就一起收起，回到 App 原来没有键盘的样子。
-        if (voicePillAuto) {
-            voicePillAuto = false
-            if (uiState.value.voiceCollapsed) {
-                uiState.value = uiState.value.copy(voiceCollapsed = false)
-                requestHideSelf(0)
-            }
-        }
-    }
     
     private var sharedPrefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     private val clipboardBarObserver = ClipboardBarObserver(serviceScope, ::collectClipboardSuggestions)
@@ -1568,7 +1442,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 toolbarButtons = SettingsPreferences.getToolbarButtons(this),
                 menuButtons = SettingsPreferences.getMenuButtons(this),
                 bottomButtons = SettingsPreferences.getBottomButtons(this),
-                isSttEnabled = SettingsPreferences.isSttEnabled(this),
             )
             return
         }
@@ -1614,7 +1487,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         uiState.value = uiState.value.copy(
             darkMode = SettingsPreferences.getEffectiveDarkMode(this),
             themeId = SettingsPreferences.getKeyboardTheme(this),
-            isSttEnabled = SettingsPreferences.isSttEnabled(this@XimeInputMethodService),
             keyboardHeightDp = kbH,
             keyboardBottomPaddingDp = bottomPadding,
             // 调节中保留正在预览的透明度；平时读当前模式（固定/悬浮）自己存的那份。
@@ -1748,9 +1620,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     loadDarkModePreference()
                     applyWindowBackground()
                 }
-                "stt_enabled" -> {
-                    uiState.value = uiState.value.copy(isSttEnabled = SettingsPreferences.isSttEnabled(this@XimeInputMethodService))
-                }
                 // 设置页开关底部按钮栏：键盘（含设置页里的预览键盘）当场加上或拿掉那一排，按钮回到菜单。
                 SettingsPreferences.KEY_BOTTOM_ROW_ENABLED, SettingsPreferences.KEY_BOTTOM_ROW_BUTTONS -> {
                     uiState.value = uiState.value.copy(
@@ -1764,19 +1633,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 SettingsPreferences.KEY_SMART_PREDICTION_ENABLED -> {
                     onPredictionSettingChanged()
                     keyRouter.refreshDirectWordCompletion()
-                }
-                SettingsPreferences.KEY_CLIPBOARD_SYNC_ENABLED -> updateClipboardSync()
-                SettingsPreferences.KEY_CLIPBOARD_SYNC_PLUGIN_ID -> {
-                    stopClipboardSync()
-                    updateClipboardSync()
-                }
-                // 拉取间隔在建同步时定下，改了就重建；电脑同步不用这两个设置，不必重连。
-                SettingsPreferences.KEY_CLIPBOARD_SYNC_PULL_INTERVAL_S, SettingsPreferences.KEY_CLIPBOARD_SYNC_KEEP_PULLING -> {
-                    if (clipboardSyncBridge != null &&
-                        clipboardSyncBridge?.pluginId != com.kingzcheung.xime.clipboard.sync.WindowsDevices.ID) {
-                        stopClipboardSync()
-                        updateClipboardSync()
-                    }
                 }
             }
         }
@@ -1970,7 +1826,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 com.kingzcheung.xime.security.InstallIntegrity.check(this@XimeInputMethodService)
             }
             if (integrity == com.kingzcheung.xime.security.InstallIntegrity.Result.FOREIGN) {
-                Toast.makeText(this@XimeInputMethodService, "CyIME 不是官方安装包，可能被人改过，请从官方下载页重装", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@XimeInputMethodService, "HyPy 不是官方安装包，可能被人改过，请从维护者主页获取", Toast.LENGTH_LONG).show()
             }
         }
         FileLogger.init(this)
@@ -2032,24 +1888,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             try {
                 initClipboardManager()
                 initAssociationEngine()
-                initSpeechRecognition()
 
                 withContext(Dispatchers.Main) {
                     FileLogger.i(TAG, "Service initialization completed")
                 }
             } catch (e: Exception) {
                 FileLogger.e(TAG, "Initialization failed: ${e.message}")
-            }
-        }
-    }
-    
-    private fun initSpeechRecognition() {
-        voiceRecognitionHandler.initialize()
-        serviceScope.launch {
-            androidx.compose.runtime.snapshotFlow { uiState.value.voiceKeyboardLanguages }.collect {
-                voiceRecognitionHandler.onInputLanguageChanged()
-                // 换了语言，按下要用的模型可能不同：语音图标重查是否已在内存（用户 12-07）。
-                com.kingzcheung.xime.speech.VoiceModelResidency.refresh(this@XimeInputMethodService, it.recognitionLanguage)
             }
         }
     }
@@ -2345,85 +2189,17 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     }
 
     private fun startClipboardSyncIfEnabled() {
-        if (clipboardSyncBridge != null) return
-        try {
-            if (!SettingsPreferences.isClipboardSyncEnabled(this)) {
-                Log.d(TAG, "Clipboard sync disabled in settings")
-                return
-            }
-            val enabled = ExtensionManager.getEnabledClipboardSyncPlugins(this)
-            if (enabled.isEmpty()) return
-            val preferredId = SettingsPreferences.getClipboardSyncPluginId(this)
-            val selected = enabled.firstOrNull { it.first == preferredId } ?: enabled.first()
-            val nativeWindows = selected.first == com.kingzcheung.xime.clipboard.sync.WindowsDevices.ID
-            val nativeWebDav = selected.first == com.kingzcheung.xime.webdav.WebDav.ID
-            // 能力声明校验：未声明同步协议的插件不启动（manifest.capabilities.clipboard_sync.protocols）；内置的两种不用声明。
-            val syncCapabilities = ExtensionManager.getAllInstalledPlugins()
-                .firstOrNull { it.id == selected.first }
-                ?.capabilities?.clipboardSync
-            if (!nativeWindows && !nativeWebDav && syncCapabilities?.protocols.isNullOrEmpty()) {
-                FileLogger.w(TAG, "Clipboard sync plugin ${selected.first} 未声明同步协议，拒绝启动")
-                return
-            }
-            val plugin = selected.second
-            val bridge = ClipboardSyncBridge(
-                this,
-                clipboardManager,
-                plugin,
-                pluginId = selected.first,
-                foregroundPollIntervalMs = if (nativeWindows) 2000 else syncCapabilities?.foregroundPollIntervalMs ?: 0,
-                maxTextBytes = if (nativeWindows) 65536 else if (nativeWebDav) com.kingzcheung.xime.webdav.WebDavClipboardTransport.MAX_TEXT_BYTES
-                    else syncCapabilities?.maxTextBytes ?: 0,
-                pullIntervalMs = SettingsPreferences.getClipboardSyncPullIntervalS(this) * 1_000L,
-                keepPulling = SettingsPreferences.isClipboardSyncKeepPulling(this),
-            )
-            // 启动到一半出错时不留下半开的同步：以前它留在这里，看着开着却不收不发，之后也不会再重建。
-            try { bridge.start() } catch (e: Exception) { bridge.release(); throw e }
-            clipboardSyncBridge = bridge
-            // 电脑同步只在键盘显示时找电脑、查连接：键盘正显示时下一行立刻连上，收起时不在后台跑。
-            bridge.setKeyboardVisible(isInputViewShown)
-            uiState.value = uiState.value.copy(clipboardSyncEnabled = true)
-            FileLogger.w(TAG, "Clipboard sync started: ${selected.first}")
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "Failed to start clipboard sync", e)
-        }
     }
 
+
     private fun stopClipboardSync() {
-        if (clipboardSyncBridge?.pluginId == com.kingzcheung.xime.clipboard.sync.WindowsDevices.ID) {
-            com.kingzcheung.xime.clipboard.sync.WindowsDevices.stopIfUnused()
-        }
-        clipboardSyncBridge?.release()
-        clipboardSyncBridge = null
-        uiState.value = uiState.value.copy(clipboardSyncEnabled = false)
     }
+
 
     /** 剪贴板同步设置或插件状态变化时调用，按条件动态启停。 */
     private fun updateClipboardSync() {
-        if (!::clipboardManager.isInitialized) return
-        if (clipboardSyncBridge == null) {
-            startClipboardSyncIfEnabled()
-            return
-        }
-        if (
-            !SettingsPreferences.isClipboardSyncEnabled(this) ||
-            ExtensionManager.getEnabledClipboardSyncPlugins(this).isEmpty()
-        ) {
-            stopClipboardSync()
-            return
-        }
-        // 当前 bridge 使用的插件与偏好选中的插件不一致时，重启切换到偏好插件
-        val enabled = ExtensionManager.getEnabledClipboardSyncPlugins(this)
-        val preferredId = SettingsPreferences.getClipboardSyncPluginId(this)
-        val shouldUse = (if (preferredId.isNotEmpty()) {
-            enabled.firstOrNull { it.first == preferredId }
-        } else null) ?: enabled.first()
-        if (shouldUse.first != clipboardSyncBridge?.pluginId ||
-            !clipboardSyncBridge!!.usesPlugin(shouldUse.second)) {
-            stopClipboardSync()
-            startClipboardSyncIfEnabled()
-        }
     }
+
 
     /**
      * 刷新已启用插件声明的工具栏按钮到 uiState（插件启用/加载/卸载变化时调用）。
@@ -2583,12 +2359,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     /** 剪贴板长按「翻译」：打开输入法自带的独立翻译面板（在线 API 优先，无接口或断网走自带离线翻译），不再跳进 AI 改写。 */
     internal fun translateClipboardText(text: String) {
-        if (text.isBlank()) return
-        if (uiState.value.clipboardSearchVisible) closeClipboardSearch(openBoard = false)
-        val route = OverlayRoute.ClipboardTranslate(text)
-        if (keyboardViewModel.page.value is KeyboardPage.Overlay) keyboardViewModel.pushOverlay(route)
-        else keyboardViewModel.showOverlay(route)
     }
+
 
     /** 剪贴板翻译面板「复制」：复制译文到系统剪贴板并给出简短提示。 */
     internal fun copyTranslatedText(text: String) {
@@ -2597,21 +2369,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         Toast.makeText(this, "已复制译文", Toast.LENGTH_SHORT).show()
     }
 
-    /** 剪贴板翻译面板「配置在线接口 / 接口设置」：优先进入翻译插件设置页，否则打开扩展页。 */
+    /** 翻译已下线：入口改为打开扩展页，避免死链。 */
     internal fun openTranslateSettings() {
-        val installed = ExtensionManager.getAllInstalledPlugins().mapTo(HashSet()) { it.id }
-        val intent = when {
-            com.kingzcheung.xime.translate.ClipboardTranslator.TRANSLATE_PLUGIN_ID in installed ->
-                com.kingzcheung.xime.MainActivity.buildPluginSettingsIntent(
-                    this,
-                    com.kingzcheung.xime.translate.ClipboardTranslator.TRANSLATE_PLUGIN_ID,
-                )
-            "com.kingzcheung.xime.plugin.ai_rewrite" in installed ->
-                com.kingzcheung.xime.MainActivity.buildPluginSettingsIntent(this, "com.kingzcheung.xime.plugin.ai_rewrite")
-            else -> Intent(this, com.kingzcheung.xime.MainActivity::class.java).apply {
-                putExtra("open_fragment", "plugins")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
+        val intent = Intent(this, com.kingzcheung.xime.MainActivity::class.java).apply {
+            putExtra("open_fragment", "plugins")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         runCatching { startActivity(intent) }.onFailure { FileLogger.e(TAG, "Failed to open translate settings", it) }
     }
@@ -2805,12 +2567,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         textCommit.selectClipboardItem(text)
     }
 
-    /** 正对着键盘自己的框（翻译栏、剪贴板搜索）说话时把框关了：这次语音跟着结束，后面的字不再写进关掉的框。 */
-    private fun stopVoiceForClosedEditor(box: android.widget.EditText?) {
-        if (box == null || voiceTarget.editor !== box || !(uiState.value.isVoiceMode || voiceRecordingStarted)) return
-        voiceRecognitionHandler.endInputSession()
-        restoreAfterVoiceFinish()
-    }
+    private fun stopVoiceForClosedEditor(@Suppress("UNUSED_PARAMETER") box: android.widget.EditText?) {}
 
     /**
      * 翻译栏开着时打字去哪个框：true 栏里，false 应用输入框（栏留着不抢）。点栏进栏，点应用输入框回应用。
@@ -2836,8 +2593,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      * 之后说的话跟着焦点写进新框（12-13 群友：开着连续语音点了翻译栏，字还是进应用输入框）。
      */
     internal fun voiceFollowFocus() {
-        if (!(uiState.value.isVoiceMode || voiceRecordingStarted)) return
-        voiceRecognitionHandler.retarget { voiceTarget.follow() }
+        if (!( false)) return
     }
 
     /**
@@ -2899,7 +2655,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             toolPanelDisplay = null,
             toolPanelUiNodes = null,
             toolPanelLoading = false,
-            toolPanelDownloadProgress = null,
             enterKeyText = editorEnterKeyText(),
         )
         ToolPanelEditTextHolder.editText = null
@@ -3147,19 +2902,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             uiStateProvider = { uiState.value },
             onUiStateChanged = { newState -> uiState.value = newState },
             onPerformVibration = { view -> feedbackManager.hapticFeedback(view) },
-            onPerformUndo = { pendingVoiceAction = { textCommit.performUndo() } },
-            onPerformSearch = { pendingVoiceAction = { textCommit.performSearch() } },
-            onStopRecognition = {
-                endVoiceSession()
-            },
-            isRecording = { voiceRecordingStarted },
-            setRecording = { voiceRecordingStarted = it },
-            onVoiceDismiss = {
-                val action = pendingVoiceAction
-                pendingVoiceAction = null
-                action?.invoke()
-                endVoiceSession()
-            },
+            onPerformUndo = { textCommit.performUndo() },
+            onPerformSearch = { textCommit.performSearch() },
             onTouchCancel = {
                 uiState.value = uiState.value.copy(
                     swipeCancelEpoch = uiState.value.swipeCancelEpoch + 1
@@ -3205,7 +2949,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val handwritingExpanded = handwritingExpansion.active
                 val clipboardPanelOpen = clipboardPanelCanExpand(page, state.showKeyboardResize, state.isCompact)
                 val imagePanelExpanded = clipboardPanelOpen && state.clipboardImagesExpanded
-                androidx.compose.runtime.LaunchedEffect(isHandwritingMode, state.isCompact, state.voiceCollapsed) {
+                androidx.compose.runtime.LaunchedEffect(isHandwritingMode, state.isCompact, false) {
                     if (!isHandwritingMode && uiState.value.handwritingExpanded)
                         uiState.value = uiState.value.copy(handwritingExpanded = false)
                     // 切回手写、从工具栏或语音悬浮条回到键盘时按上次的全屏/半屏打开；收起状态下不动。
@@ -3221,13 +2965,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val panelBackdrop = com.kingzcheung.xime.ui.theme.panelNeedsBackdropBlur(frostedGlass.enabled,
                     page is KeyboardPage.Overlay || state.clipboardSearchVisible, keyboardLayerOpacity)
                 SideEffect {
-                    updateGlassOpacity(if (state.isCompact || state.voiceCollapsed || panelBackdrop) 1f else keyboardLayerOpacity)
+                    updateGlassOpacity(if (state.isCompact || panelBackdrop) 1f else keyboardLayerOpacity)
                     updateGlassConfiguration(if (panelBackdrop) frostedGlass.copy(enabled = true) else frostedGlass, when {
-                        state.isCompact || state.voiceCollapsed -> "hardware"
+                        state.isCompact -> "hardware"
                         state.isFloatingMode -> "floating"
                         else -> "fixed"
                     })
-                    if (state.isCompact || state.voiceCollapsed || state.isFloatingMode || roundedKeyboardBottom) {
+                    if (state.isCompact || state.isFloatingMode || roundedKeyboardBottom) {
                         updateNavigationGlassStrip(null)
                     }
                 }
@@ -3249,7 +2993,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val statusBarHeightDp = tryGetStatusBarHeightDp(this@XimeInputMethodService, window.window)
                 val visibleNavBarHeightDp = tryGetVisibleNavBarHeightDp(this@XimeInputMethodService, window.window)
                 // 用物理屏幕高度减去状态栏，保证不同 Android 版本一致
-                val effectiveScreenH = if (state.isFloatingMode || state.showKeyboardResize || state.isCompact || state.voiceCollapsed) (physicalScreenDp - statusBarHeightDp).coerceAtLeast(1) else screenHeightDp
+                val effectiveScreenH = if (state.isFloatingMode || state.showKeyboardResize || state.isCompact ) (physicalScreenDp - statusBarHeightDp).coerceAtLeast(1) else screenHeightDp
                 val windowVisibleHeightDp = effectiveScreenH
                 // 浮动窗口使用物理屏高，底部始终预留实际系统栏；不能根据配置屏高猜测已扣除。
                 val floatingMinY = floatingMinimumBottomDp()
@@ -3292,7 +3036,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 // 按键区左右两边挡住系统边缘手势（「按键与手势」里的开关，默认关，11-20）：只管固定键盘平常的样子，
                 // 悬浮、调节尺寸、手写全屏、收起时不挡。按键区底边以下的留白和系统导航那一条不算。
                 val edgeExclusion = if (keyboardPrefs.edgeGestureExclusion && !state.isFloatingMode && !state.showKeyboardResize &&
-                    !handwritingExpanded && !state.isCompact && !state.voiceCollapsed) {
+                    !handwritingExpanded && !state.isCompact ) {
                     val density = resources.displayMetrics.density
                     KeyboardEdgeExclusion(((activeBottomDp + contentBottomPaddingDp + bottomRowExtra) * density).roundToInt(),
                         (keyboardHeight * density).roundToInt())
@@ -3314,7 +3058,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 // 选了就一直留着，不是打字时才加，免得每打一个词应用就跳一次。悬浮键盘转了角度（改用气泡）、手写全屏、
                 // 实体键盘小条、语音收起、调节尺寸时不加。
                 val preeditStripExtra = com.kingzcheung.xime.ui.keyboard.preeditStripRowDp(keyboardPrefs,
-                    available = !handwritingExpanded && !state.isCompact && !state.voiceCollapsed && !state.showKeyboardResize &&
+                    available = !handwritingExpanded && !state.isCompact && !state.showKeyboardResize &&
                         !(state.isFloatingMode && com.kingzcheung.xime.ui.keyboard.isFloatingRotated(state.floatingRotation)))
                 SideEffect { currentPreeditStripDp = preeditStripExtra }
                 val clipboardBoardPrefs = remember { getSharedPreferences("clipboard_board", android.content.Context.MODE_PRIVATE) }
@@ -3375,7 +3119,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 val keyboardBgColor = com.kingzcheung.xime.ui.theme.KeyboardThemes.getKeyboardBackgroundColor(state.themeId, isDark)
                 val rootTheme = com.kingzcheung.xime.ui.theme.KeyboardThemes.getRenderingScheme(state.themeId)
                 val contentHeight = if (state.showKeyboardResize) state.resizePreviewHeightDp else floatingCardContentHeight + overlayPanelExtra
-                val navigationStripCard = remember(state.isFloatingMode, state.isCompact, state.voiceCollapsed, state.showKeyboardResize) {
+                val navigationStripCard = remember(state.isFloatingMode, state.isCompact, false, state.showKeyboardResize) {
                     fixedCardRootState.value = null
                     mutableStateOf<androidx.compose.ui.geometry.Rect?>(null).also { activeNavigationStripCard = it }
                 }
@@ -3396,14 +3140,14 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         imageBackground = rootTheme.keyboardBackground?.type == "image",
                         game = backgroundMotionGame.value,
                         systemAllows = com.kingzcheung.xime.ui.theme.rememberSystemAllowsBackgroundMotion(backgroundMotionSettings.enabled),
-                        surface = !state.isCompact && !state.voiceCollapsed,
+                        surface = !state.isCompact ,
                     ),
                     running = backgroundMotionWindowShown.value,
                     slides = backgroundSlides,
                 )
                 XimeTheme(darkTheme = isDarkTheme, themeId = state.themeId) {
                     com.kingzcheung.xime.ui.theme.KeyboardBackdropHost(
-                        enabled = frostedGlass.enabled && !state.isCompact && !state.voiceCollapsed && !state.isFloatingMode && !roundedKeyboardBottom,
+                        enabled = frostedGlass.enabled && !state.isCompact && !state.isFloatingMode && !roundedKeyboardBottom,
                         background = rootTheme.keyboardBackground, isDark = isDark,
                         fallback = cardBg, glass = frostedGlass,
                         backdropHeight = (contentHeight + contentBottomPaddingDp + activeBottomDp).dp,
@@ -3413,10 +3157,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         fixedCard = fixedCardRootState.takeUnless { state.showKeyboardResize || handwritingExpanded },
                         fixedCardInRoot = true,
                         motion = backgroundMotion,
-                        gifRunning = backgroundMotionWindowShown.value && !state.isCompact && !state.voiceCollapsed,
+                        gifRunning = backgroundMotionWindowShown.value && !state.isCompact ,
                     ) {
                         // Sync FrameLayout height with Compose content height
-                        val totalDp = if (handwritingExpanded || state.showKeyboardResize || state.isCompact || state.voiceCollapsed || state.isFloatingMode) effectiveScreenH
+                        val totalDp = if (handwritingExpanded || state.showKeyboardResize || state.isCompact || state.isFloatingMode) effectiveScreenH
                             else contentHeight + contentBottomPaddingDp + activeBottomDp
                         SideEffect {
                             val editingPreview = (settingsPreviewPanel == KeyboardPanelLaunch.Panel.RESIZE && state.showKeyboardResize) ||
@@ -3687,8 +3431,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 onShowKeyboard = { showPlainScreenKeyboardFromHardware() },
                                 onEmoji = { showScreenKeyboardFromHardware(OverlayRoute.Emoji) },
                                 onClipboard = { showScreenKeyboardFromHardware(OverlayRoute.Clipboard()) },
-                                // 「语音转文本」关着时物理键盘工具条不放麦克风；「浮窗按钮」里关掉的也不放。
-                                onVoice = if (state.isSttEnabled && state.hardwareOptions.toolbarVoice) ({ handleHardwareTool(HardwareToolShortcut.MICROPHONE) }) else null,
                                 onHandwriting = if (state.hardwareOptions.toolbarHandwriting) ({ openHandwritingFromHardware() }) else null,
                                 showEmoji = state.hardwareOptions.toolbarEmoji,
                                 showClipboard = state.hardwareOptions.toolbarClipboard,
@@ -3711,7 +3453,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                         !state.hardwareOptions.toolbarExpanded,
                                     )
                                 },
-                                voiceActive = state.isVoiceMode,
                                 onSwitchLanguage = { switchHardwareLanguage() },
                                 languageLabel = hardwareLanguage,
                                 statusText = if (state.isDeploying) state.deploymentMessage.lineSequence().firstOrNull()
@@ -3789,76 +3530,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     onTone = { toned -> dismissMenu(); pending.tones?.pick?.invoke(toned) },
                                 )
                             }
-                          }
-                          }
-                        } else if (state.voiceCollapsed) {
-                          // 语音收起：键盘让位，只留底部悬浮条；外观沿用实体键盘浮条（主题 + 毛玻璃）。
-                          androidx.compose.runtime.CompositionLocalProvider(
-                              com.kingzcheung.xime.ui.theme.LocalMaterialPalette provides
-                                  com.kingzcheung.xime.ui.theme.MaterialPalette(cardBg, hardwarePalette.accent)) {
-                          Box(Modifier.fillMaxSize().padding(bottom = activeBottomDp.dp)) {
-                            androidx.compose.runtime.DisposableEffect(Unit) {
-                                voicePillOnScreen = true
-                                onDispose { voicePillOnScreen = false; voicePillMoving = false; voicePillReserveTop = null }
-                            }
-                            val pillPrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences(isDark)
-                            val pillContinuous = androidx.compose.runtime.remember {
-                                androidx.compose.runtime.mutableStateOf(SettingsPreferences.isSttPillResume(this@XimeInputMethodService))
-                            }
-                            val glass = pillPrefs.frostedGlass
-                            val pillEnglish = state.isAsciiMode || state.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.ENGLISH
-                            com.kingzcheung.xime.ui.keyboard.VoiceCollapsedPill(
-                                listening = state.isVoiceMode,
-                                autoResumed = voicePillAutoResumed.value,
-                                amplitude = { voiceAmplitudeState.floatValue },
-                                languageLabel = if (pillEnglish) "EN" else when (state.inputProfile.language) {
-                                    com.kingzcheung.xime.settings.InputLanguage.CHINESE -> "中"
-                                    com.kingzcheung.xime.settings.InputLanguage.JAPANESE -> "あ"
-                                    else -> com.kingzcheung.xime.settings.LetterLanguage.of(state.inputProfile.language)?.badge
-                                        ?: state.inputProfile.language.displayName
-                                },
-                                languageActions = com.kingzcheung.xime.ui.keyboard.KeyboardInputActions(
-                                    schemas = com.kingzcheung.xime.settings.InputModes.available(state.schemas),
-                                    currentInputModeId = com.kingzcheung.xime.settings.InputModes.selectedId(state.currentSchemaId, state.isAsciiMode),
-                                    fieldNativeModeId = state.currentSchemaId.takeIf { state.isAddressField },
-                                    onSwitchSchema = { id -> if (inputReadiness.ticket() != null) schemaController.switchSchema(id) },
-                                ),
-                                onSwitchLanguage = { switchHardwareLanguage() },
-                                onShowKeyboard = { expandFromVoicePill() },
-                                onBackspace = { keyboardCallbacks?.onKeyPress("delete", false) },
-                                onBackspacePress = { keyboardCallbacks?.onKeyPressDown?.invoke("delete") },
-                                onBackspaceRelease = { keyboardCallbacks?.onKeyRelease?.invoke("delete") },
-                                backspaceRepeatMs = pillPrefs.deleteRepeatSpeed.intervalMs,
-                                // 连续语音开关（设置 › 语音转文本里同一项，键不变）：用户 11-22 要在浮窗里直接开关。
-                                continuous = pillContinuous.value,
-                                onContinuousChange = { on ->
-                                    pillContinuous.value = on
-                                    SettingsPreferences.setSttPillResume(this@XimeInputMethodService, on)
-                                },
-                                onMic = {
-                                    // 在悬浮条上点麦克风停下：用户自己停的，之后不再自动续听。
-                                    // 收尾期间焦点离开也不能再记成“被打断”。
-                                    if (uiState.value.isVoiceMode) { stopVoicePillResume(); voiceStopRequested = true }
-                                    keyboardCallbacks?.onVoiceStickyToggle?.invoke()
-                                },
-                                backgroundColor = cardBg,
-                                contentColor = hardwarePalette.candidateText,
-                                selectedTextColor = hardwarePalette.selectedText,
-                                accentColor = hardwarePalette.accent,
-                                frostedGlass = glass,
-                                surface = {
-                                    Modifier.keyboardBackground(rootTheme.keyboardBackground, isDark, cardBg,
-                                        frostedGlass = glass, translucentSurface = true)
-                                },
-                                onBoundsChanged = { updateHardwareSurfaceBounds(toolbar = true, it) },
-                                position = hardwareToolbarPosition.value,
-                                onPositionChange = ::moveHardwareToolbar,
-                                dockAtEdge = state.hardwareOptions.dockAtEdge,
-                                onMovingChange = { moving ->
-                                    voicePillMoving = moving
-                                    if (!moving && ::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
-                                },
-                            )
                           }
                           }
                         } else {
@@ -3972,18 +3643,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     clipboardItems = clipboardItemsState.value,
                                     quickSendItems = quickSendItemsState.value,
                                     recentClipboardItems = recentClipboardItemsState.value,
-                                    isVoiceMode = state.isVoiceMode,
-                                    voiceSticky = state.voiceSticky,
-                                    voiceBottomActive = state.voiceButtonState.bottomActive,
-                                    voiceLeftActive = state.voiceButtonState.leftActive,
-                                    voiceRightActive = state.voiceButtonState.rightActive,
-                                    voicePluginName = state.voicePluginName,
-                                    voiceNotice = state.voiceNotice,
                                     forgetUndoMessage = state.forgetUndoMessage,
                                     schemePreparing = state.schemePreparing,
-                                    voiceRecognitionState = state.voiceRecognitionState,
-                                    voiceRecognizedText = state.voiceRecognizedText,
-                                    isSttEnabled = state.isSttEnabled,
                                     toolbarButtons = state.toolbarButtons,
                                     menuButtons = state.menuButtons,
                                     bottomButtons = state.bottomButtons,
@@ -4008,7 +3669,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     t9RightCandidateSelectedCount = state.t9RightCandidateSelectedCount,
                                     t9SelectedCandidatePinyin = state.t9SelectedCandidatePinyin,
                                     showQuickSendForm = state.showQuickSendForm,
-                                    ocrDraft = state.ocrDraft,
                                     quickSendFormFocused = state.quickSendFormFocused,
                                     quickSendEditingItemId = state.quickSendEditingItemId,
                                     quickSendEditingItemText = state.quickSendEditingItemText,
@@ -4030,8 +3690,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     toolPanelRequestEpoch = state.toolPanelRequestEpoch,
                                     toolPanelDisplay = state.toolPanelDisplay,
                                     toolPanelUiNodes = state.toolPanelUiNodes,
-                                    toolPanelDownloadProgress = state.toolPanelDownloadProgress,
-                                    clipboardSyncEnabled = state.clipboardSyncEnabled,
                                 )
                             }
                             val hapticView = LocalView.current
@@ -4245,8 +3903,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                 glideCandidatePreview = glideCandidatePreview,
                                 glideRimePreview = glideRimePreview,
                                 glideEnglishPreview = glideEnglishPreview,
-                                voiceAmplitudeState = this@XimeInputMethodService.voiceAmplitudeState,
-                                voiceSpectrumState = this@XimeInputMethodService.voiceSpectrumState,
                                 callbacks = callbacks,
                                 inlineSuggestions = if (settingsPreviewEditor) emptyList() else inlineSuggestionManager?.suggestions.orEmpty(),
                                 // 悬浮透明度在卡片本身处理，宿主不再强制创建键盘大小的离屏缓冲。
@@ -4597,7 +4253,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun InputUIState.fixedButtonRowDp(width: Int, height: Int, keyboard: Int, nav: Int): Int =
         com.kingzcheung.xime.ui.keyboard.bottomButtonRowDp(
             hasButtons = bottomButtons.isNotEmpty(),
-            available = !isFloatingMode && !isCompact && !voiceCollapsed && !showKeyboardResize,
+            available = !isFloatingMode && !isCompact && !showKeyboardResize,
             screenWidthDp = width, screenHeightDp = height,
             keyboardTotalDp = keyboard + keyboardBottomPaddingDp + nav, bottomPaddingDp = keyboardBottomPaddingDp)
 
@@ -4950,20 +4606,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     showScreenKeyboardFromHardware(OverlayRoute.Symbol)
                 }
             }
-            HardwareToolShortcut.MICROPHONE -> {
-                if (uiState.value.isVoiceMode) {
-                    endVoiceSession()
-                    if (microphoneRestoreCompact) collapseScreenKeyboardToHardwareToolbar()
-                    microphoneRestoreCompact = false
-                } else if (!uiState.value.isSttEnabled) {
-                    android.widget.Toast.makeText(this, "请先在设置中启用语音输入", android.widget.Toast.LENGTH_SHORT).show()
-                } else {
-                    // 实体键盘：就在浮条上听写（浮条的麦克风亮着，说的字直接进输入框），不再弹出整个屏幕键盘挡住应用
-                    // （注音用户 11-20：Alt+H 弹出虚拟键盘、实体键盘没适配语音）。屏幕键盘开着时照旧在键盘上听写。
-                    microphoneRestoreCompact = false
-                    keyboardCallbacks?.onVoiceStickyToggle?.invoke()
-                }
-            }
         }
     }
 
@@ -5037,7 +4679,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             get() = uiState.value.hardwareOptions.gamepad && !settingsPreviewEditor
         override val screenKeyboardShown: Boolean
             get() = isInputViewShown && ::keyboardContainer.isInitialized && keyboardContainer.isShown &&
-                !uiState.value.isCompact && !uiState.value.voiceCollapsed
+                !uiState.value.isCompact 
         override fun typingKeyboard(device: android.view.InputDevice?): Boolean {
             if (device == null) return false
             if (device.id in typedHardwareDeviceIds) return true
@@ -5469,9 +5111,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             if (event?.isCanceled != true) collapseScreenKeyboardToHardwareToolbar()
             return true
         }
-        // 返回键就是退出键盘：听写同时结束，不收成悬浮条（用户 10-24）。
-        if (keyCode == KeyEvent.KEYCODE_BACK && event?.isCanceled != true && uiState.value.isVoiceMode &&
-            !voiceKeepsListeningAfter(VoiceSessionEnd.BACK_KEY)) { stopVoicePillResume(); stopVoiceBeforeLeaving() }
         return super.onKeyUp(keyCode, event)
     }
 
@@ -5689,16 +5328,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val sameField = restarting && identity != null && identity == lastEditorIdentity
         // 收着时换到别的输入框：收起时记下的键盘样子不带过去。
         keepStateOnHide.fieldStarted(identity)
-        // 听写中宿主重启了同一个输入框（B 站评论框写满一行时重设文字、改输入类型，光标被放回开头）：
-        // 不算换输入框，听写接着写（见 VoiceRecognitionHandler.continueAfterHostRestart）。
-        val voiceThroughRestart = restarting && (uiState.value.isVoiceMode || voiceRecordingStarted) &&
-            !attribute?.packageName.isNullOrEmpty() && attribute?.packageName == lastEditorIdentity?.first &&
-            attribute?.fieldId == lastEditorIdentity?.second &&
-            !EditorInfoClassifier.isSecretEditor(attribute)
-        val hostCaretsBeforeRestart = listOf(voiceHostCaret, voiceHostCaretBefore)
-        val pillResumeOnStart = voicePillResumeOnStart(restarting,
-            lastEditorIdentity?.let { (pkg, field, _) -> pkg?.takeIf { it.isNotEmpty() }?.let { VoiceFieldKey(it, field) } },
-            attribute.voiceFieldKey())
         lastEditorIdentity = identity
         // 调试级（开发版调试日志、「问题反馈」录日志时才写）：换到哪个应用、什么输入框。不含文字。
         FileLogger.i("InputLifecycle") {
@@ -5742,17 +5371,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         updateHardwareKeyboardConnection()
         applyCompactMode()
         requestHardwareCursorUpdates()
-        if (!voiceThroughRestart) noteVoicePillInterrupted(VoiceSessionEnd.FOCUS_TO_OTHER_FIELD)
         // 应用重设了同一个输入框（setText 会重启输入；聊天软件点发送清空就是这样）：翻译栏还管着这个框，
         // 新的输入会话里照旧往里写，不当作换了输入框把栏关掉（12-13 群友：每发一条翻译就自己关了）。
         val liveBarKeepsField = sameField && uiState.value.toolPanelVisible &&
             uiState.value.toolPanelDisplay == ToolResult.LIVE.name && toolPanelEditorStillCurrent()
-        newInputGeneration(keepVoice = voiceThroughRestart)
-        if (!voiceThroughRestart && (uiState.value.isVoiceMode || voiceRecordingStarted)) {
-            voiceRecognitionHandler.abandonSession()
-            voiceRecognitionHandler.cancelPreStart()
-            restoreAfterVoiceFinish()
-        }
+        newInputGeneration()
         schemaController.resetEditorSelection()
         schemaController.observeEditorSelection(attribute?.initialSelStart ?: -1, attribute?.initialSelEnd ?: -1)
         setInputLifecycleResumed(true)
@@ -5766,8 +5389,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             if (detachedComposition == null) attribute?.initialSelStart ?: -1 else -1,
             if (detachedComposition == null) attribute?.initialSelEnd ?: -1 else -1,
             enabled = !editorSecret && !TerminalEditor.active)
-        voicePillResumePending = pillResumeOnStart && voicePillResumeEnabled() &&
-            voicePillResume.appliesTo(attribute?.packageName) && voicePillResumeFieldAllowed()
         lastClearedText = ""
         if (lastClearedComposition != null) inputCommands.submit { rimeEngine.discardClearUndo() }
         lastClearedComposition = null
@@ -5803,22 +5424,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             isAsciiMode = editorPresentation.isAsciiMode,
             currentSchemaId = editorPresentation.currentSchemaId,
             clipboardImagesExpanded = false,
-            isSttEnabled = SettingsPreferences.isSttEnabled(this@XimeInputMethodService),
         )
-        // 听写接上新的输入会话；文字或光标对不上时照旧结束听写。说进翻译栏这类键盘自己的框时不拿宿主的光标去对：
-        // 框还开着，应用重设自己的输入框（发送清空）碍不着那个框，听写接着写（12-13）；框没了才结束。
-        val voiceGoesOn = voiceThroughRestart && (if (voiceTarget.internal)
-            voiceTarget.editor === uiState.value.inputTarget.editText() && voiceRecognitionHandler.continueInOwnField()
-        else voiceRecognitionHandler.continueAfterHostRestart(hostCaretsBeforeRestart))
-        if (voiceThroughRestart && !voiceGoesOn) {
-            noteVoicePillInterrupted(VoiceSessionEnd.FOCUS_TO_OTHER_FIELD)
-            // 宿主为发送清空重启了同一个输入框（荣耀等）：重启后框是空的才算发送，收尾完在这里接着听。
-            if (voiceFieldHadText && !voiceStopRequested) voiceRelistenField = relistenFieldAfterSend(voiceFieldText())
-            voiceRecognitionHandler.endInputSession()
-            if (uiState.value.isVoiceMode || voiceRecordingStarted) restoreAfterVoiceFinish()
-        }
-        voiceHostCaretBefore = -1
-        voiceHostCaret = attribute?.takeIf { it.initialSelStart >= 0 && it.initialSelStart == it.initialSelEnd }?.initialSelStart ?: -1
         if (liveBarKeepsField) {
             toolPanelAdmission = inputReadiness.ticket()
             liveToolBar.hostRestarted(hostFieldEmpty())
@@ -6010,16 +5616,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         applyCompactMode()
         softEditorBoundsOnScreen = null
         requestSoftEditorBounds()
-        // 开车连续语音：回到刚才的应用，键盘直接是悬浮条，随后自动开麦。
-        if (voicePillResumePending && !settingsPreviewEditor) {
-            voicePillResumePending = false
-            if (!uiState.value.isCompact) {
-                voicePillByUser = true
-                voicePillPackage = currentInputEditorInfo?.packageName
-                uiState.value = uiState.value.copy(voiceCollapsed = true, handwritingExpanded = false)
-                scheduleVoicePillResume()
-            }
-        }
         // 「记住上次停在的数字/符号页」：同一个框收起再弹出时（不经 onStartInput），收起时被打回字母页的那页放回来。
         keyboardPageMemory.shown()
         rememberedKeyboardPage()?.let { keyboardViewModel.restoreRememberedPage(it) }
@@ -6031,7 +5627,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 切回同一个窗口可能不再走 onWindowShown，卡片尺寸相同也要重算应用避让位置。
         if (::keyboardContainer.isInitialized) keyboardContainer.requestLayout()
         requestHardwareCursorUpdates()
-        openPendingOcrPanel()
         openPendingKeyboardPanel()
         // 释义词典与辅助码注释表随设置后台按需加载/释放；选拼音时不占内存。
         com.kingzcheung.xime.gloss.CandidateGlossary.prepare(this)
@@ -6050,7 +5645,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 handwritingPage = handwritingPage,
                 alreadyExpanded = state.handwritingExpanded,
                 compact = state.isCompact,
-                voiceCollapsed = state.voiceCollapsed,
                 resizing = state.showKeyboardResize,
                 settingsPreview = settingsPreviewEditor,
             )) return
@@ -6122,7 +5716,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     private fun caretLeftInlineComposition(selStart: Int, selEnd: Int, candidatesStart: Int, candidatesEnd: Int): Boolean {
         val state = uiState.value
         if (!inlineComposition.active || inlineComposition.text.isNullOrEmpty() || !candidateState.value.isComposing ||
-            state.inputTarget.isInternal || state.isVoiceMode || isSecretEditor() || schemaController.japaneseReadingOnScreen() ||
+            state.inputTarget.isInternal || isSecretEditor() || schemaController.japaneseReadingOnScreen() ||
             TerminalEditor.inputTextLocation(this) != SettingsPreferences.INPUT_TEXT_INPUT_BOX) return false
         if (!inlineCaretOutsideSpan(selStart, selEnd, candidatesStart, candidatesEnd)) return false
         val value = currentInputConnection?.let { connection ->
@@ -6135,11 +5729,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (directBootLocked) return
-        if (!voiceTarget.internal) {
-            voiceRecognitionHandler.onEditorSelectionChanged(
-                oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd
-            )
-        }
         digitSeparatorGuess.selectionChanged(newSelStart, newSelEnd)
         // 先对上回执，下面再问光标前文字时才知道记住的那份还算不算数。
         (currentInputConnection as? TrackedInputConnection)?.memory
@@ -6150,8 +5739,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         inlineComposition.selectionReported(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         keyRouter.onHangulSelectionChanged(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        val restored = if (candidateState.value.isComposing && !uiState.value.inputTarget.isInternal &&
-            !uiState.value.isVoiceMode && !isSecretEditor())
+        val restored = if (candidateState.value.isComposing && !uiState.value.inputTarget.isInternal && !isSecretEditor())
             inlineComposition.restoreLostSpan(currentInputConnection, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         else null
         schemaController.observeEditorSelection(newSelStart, newSelEnd)
@@ -6162,8 +5750,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (liveToolBar.userMovedHostCaret(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)) {
             if (newSelStart == 0 && newSelEnd == 0 && hostFieldEmpty()) liveToolBar.hostCleared() else setLiveBarFocus(false)
         }
-        val hostCaret = if (newSelStart >= 0 && newSelStart == newSelEnd) newSelStart else -1
-        if (hostCaret != voiceHostCaret) { voiceHostCaretBefore = voiceHostCaret; voiceHostCaret = hostCaret }
         if (restored != null || oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
             inlineComposition.hostCaret(restored?.start ?: candidatesStart, restored?.end ?: candidatesEnd, newSelStart, newSelEnd)?.let { offset ->
                 val state = uiState.value
@@ -6185,17 +5771,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     keyRouter.postRimeJob("japanese_caret") { japaneseInputController.placeCaret(offset) }
                 }
             }
-        }
-        // 说进翻译栏时应用输入框里是译文：它被发送清空不是这次听写的框，听写照旧（12-13）。
-        if (uiState.value.isVoiceMode && uiState.value.voiceSticky && !voiceStopRequested && !voiceTarget.internal) {
-            // 听写中输入框从有字变成空：多半是点了发送，听写结束。
-            val text = voiceFieldText()
-            if (voiceFieldCleared(voiceFieldHadText, text)) {
-                noteVoicePillInterrupted(VoiceSessionEnd.FIELD_CLEARED)
-                voiceRelistenField = relistenFieldAfterSend(text)
-                stopVoiceBeforeLeaving()
-            }
-            else if (!text.isNullOrEmpty()) voiceFieldHadText = true
         }
         // 验证码已经进了输入框（手打、系统粘贴或应用自动填充）：候选栏不再提示它。
         val smsCode = if (::clipboardManager.isInitialized) clipboardManager.verificationCode.value?.text else null
@@ -6296,19 +5871,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         }
         if (hardwareGamePassthrough) {
             debugLog("Game passthrough: keyboard stays hidden package=${currentInputEditorInfo?.packageName}")
-            voicePillSelfShow = false
             return false
         }
         if (hardwareNoEditorPassthrough) {
-            voicePillSelfShow = false
             return false
         }
-        // 悬浮条状态下再点输入框：App 会再次请求弹出键盘，换回完整键盘；语音照常听写，与展开按钮相同。
-        // 连续语音刚把悬浮条摆出来、还没开麦（约半秒）时，宿主跟着又发的弹键盘请求不算：应用回到输入框时可能再发一次，
-        // 照旧处理会把悬浮条展开、把这次续听取消，看起来就是「没接着听」（11-12 核对代码发现，未在设备上复现）。
-        if (!voicePillResumePending && !voicePillResumeScheduled &&
-            voicePillExpandsOnShowRequest(uiState.value.voiceCollapsed, voicePillSelfShow, configChange)) expandFromVoicePill()
-        voicePillSelfShow = false
         return true
     }
 
@@ -6350,7 +5917,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 引擎学习开关跟随生效中的无痕；无痕激活时同步取消在途语音在线文本校正。 */
     internal val privacy = InputPrivacy(
         applyEngine = { active -> inputCommands.submit { rimeEngine.setIncognito(active) } },
-        onIncognitoChanged = { active -> voiceRecognitionHandler.onIncognitoChanged(active) },
+        onIncognitoChanged = {},
     )
 
     internal fun applyWindowBackground() {
@@ -6368,7 +5935,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             val rounded = SettingsPreferences.roundedKeyboardBottom(this)
             val transparentCorners = rounded && !systemButtonsVisible
             window.window?.let { win ->
-                if (state.isCompact || state.voiceCollapsed) {
+                if (state.isCompact ) {
                     // 硬件键盘候选栏模式：窗口透明
                     androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
                     win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
@@ -6422,7 +5989,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     val textColor = com.kingzcheung.xime.ui.theme.KeyboardThemes.getKeyTextColorOverride(state.themeId, isDark)
                         ?: androidx.compose.ui.graphics.Color(if (textValue > 0xFFFFFF) textValue else (0xFF000000L or textValue))
                     controller.isAppearanceLightNavigationBars =
-                        com.kingzcheung.xime.ui.keyboard.useDarkNavigationIcons(transparentCorners || state.isFloatingMode || state.isCompact || state.voiceCollapsed, systemDark, textColor.luminance())
+                        com.kingzcheung.xime.ui.keyboard.useDarkNavigationIcons(transparentCorners || state.isFloatingMode || state.isCompact , systemDark, textColor.luminance())
                 }
                 // setDecorFitsSystemWindows(false) 后必须重新分发 insets，
                 // 否则 onApplyWindowInsets 不会触发、底部导航栏高度检测不到。
@@ -6451,13 +6018,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 keyboardCallbacks?.onDismissPreeditEditor?.invoke()
                 // The compact toolbar has no search bar: search would stay open but unseen.
                 closeClipboardSearch(openBoard = false)
-                if (uiState.value.isVoiceMode) endVoiceSession()
                 closeToolPanel()
                 closeQuickSend()
                 keyboardViewModel.closeOverlay()
                 keyboardViewModel.setCandidatePageExpanded(false)
                 uiState.value = uiState.value.copy(
-                    isCompact = true, voiceCollapsed = false, handwritingExpanded = false, clipboardImagesExpanded = false,
+                    isCompact = true, handwritingExpanded = false, clipboardImagesExpanded = false,
                 )
             } else uiState.value = uiState.value.copy(isCompact = false)
             // 浮条下实体键盘用 26 键方案，屏幕键盘放出来换回他选的布局（他 12-17）。
@@ -6535,12 +6101,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     private fun updateHardwareSurfaceBounds(toolbar: Boolean, bounds: android.graphics.Rect?) {
         val current = if (toolbar) hardwareToolbarBounds.value else hardwareCandidateBounds
-        val next = bounds?.takeIf { (uiState.value.isCompact || uiState.value.voiceCollapsed) && !it.isEmpty }?.let { android.graphics.Rect(it) }
+        val next = bounds?.takeIf { (uiState.value.isCompact ) && !it.isEmpty }?.let { android.graphics.Rect(it) }
         if (current == next) return
         if (toolbar) hardwareToolbarBounds.value = next else hardwareCandidateBounds = next
         updateGlassSurface(if (toolbar) "hardware-toolbar" else "hardware-candidates", next)
         // 语音悬浮条拖动中不必每帧重算触摸区（这一下手势已经归它），停稳时 onMovingChange 再算一次。
-        if (::keyboardContainer.isInitialized && !(toolbar && voicePillMoving) && !floatingWindowMoving) keyboardContainer.requestLayout()
+        if (::keyboardContainer.isInitialized && !(toolbar && false) && !floatingWindowMoving) keyboardContainer.requestLayout()
     }
 
     private fun keyboardConfigName(value: Int): String = when (value) {
@@ -6634,16 +6200,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 离开后的最后一帧仍不可输入，下一次 onStartInput 按新编辑器恢复正常行为。
         settingsPreviewPanel = null
         KeyboardPanelLaunch.previewVisible = false
-        // 焦点离开输入框：不再弹出悬浮条，听写随输入会话一起结束（clearInputState）。
-        noteVoicePillInterrupted(VoiceSessionEnd.FOCUS_LEAVES)
-        mainHandler.removeCallbacks(showVoicePillAfterHide)
-        mainHandler.removeCallbacks(stopVoiceIfStillHidden)
-        // 没有输入框焦点时绝不开麦。
-        cancelVoicePillResume()
-        voicePillResumePending = false
-        voiceRelistenField = null
-        voiceKeptAlive = false
-        voicePillSelfShow = false
         debugLog("onFinishInput page=${keyboardViewModel.page.value::class.simpleName}")
         englishEditorReadCapability.clear()
         inputStallWatchdog?.stop()
@@ -6714,11 +6270,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         com.kingzcheung.xime.stats.TypingStats.flush()
         com.kingzcheung.xime.report.TypoReports.onEditorEnded()
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
-        // App 收起键盘（点了别处）：听写结束，不再自己弹悬浮条；只有收起按钮才出悬浮条（voiceKeepsListeningAfter）。
-        voiceKeptAlive = !finishingInput && voiceKeepsAliveOnHide()
-        if (!voiceKeptAlive) noteVoicePillInterrupted(VoiceSessionEnd.FOCUS_LEAVES)
-        cancelVoicePillResume()
-        if (!voiceKeptAlive) voiceRecognitionHandler.endInputSession()
         // 手写模型轻量，按"用键盘时加载、键盘收起后卸载"管理：输入会话结束
         // （收起键盘/焦点离开）后 [HANDWRITING_RELEASE_DELAY_MS] 内没再弹出才释放，:inference 侧同步卸载模型；
         // 未初始化时 release() 幂等空操作。以前收起立刻卸载：游戏里发一句收一次键盘，下一句第一个字
@@ -6726,7 +6277,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         mainHandler.removeCallbacks(releaseHandwritingWhileHidden)
         mainHandler.postDelayed(releaseHandwritingWhileHidden, HANDWRITING_RELEASE_DELAY_MS)
         // 词库在线更新：键盘收起后才查、才部署，打字时不联网也不重编词库；每天最多一次。
-        com.kingzcheung.xime.settings.CellWordAutoUpdate.onKeyboardHidden(this)
     }
 
     /** 键盘收起一段时间仍没弹出：卸载手写模型；见 [onFinishInputView]。 */
@@ -6765,19 +6315,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         HeapReclaim.onKeyboardHidden()
         CpuUsageLog.onKeyboardHidden(this)
         KeyboardPanelLaunch.previewVisible = false
-        val keepVoice = voiceKeptAlive
-        voiceKeptAlive = false
-        mainHandler.removeCallbacks(showVoicePillAfterHide)
-        mainHandler.removeCallbacks(stopVoiceIfStillHidden)
-        if (keepVoice) {
-            // 不清输入会话：听写会话以它为准，清了就会被当成换了输入框而丢弃。
-            mainHandler.postDelayed(showVoicePillAfterHide, VOICE_PILL_RESHOW_DELAY_MS)
-        } else {
-            // 返回键、焦点离开、锁屏等：本次听写到此结束，麦克风立即释放。
-            voiceRecognitionHandler.endInputSession()
-            // 切去别的应用时系统缺内存就卸掉空闲的语音模型；照 AOSP 的 Android 14 起不再发缺内存的回调。
-            com.kingzcheung.xime.speech.AsrBackendFactory.keyboardHidden()
-        }
         // 玻璃模糊窗口晚 1 秒再拆：onWindowHidden 时系统的下滑收起动画才开始播，立刻拆掉的话，
         // 下滑那一段键盘后面没有模糊，应用的字清清楚楚透出来，看着就是「闪一下」。模糊窗口是输入法窗口的
         // 子窗口，键盘收完会跟着一起藏，晚拆不会多露一块；1 秒内又弹出来（切聊天框）就直接接着用，不重建。
@@ -6786,19 +6323,17 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // 收起动画放完、收起时要清的界面状态重组完，再让界面停下（见 [quietHiddenKeyboard]）。
         mainHandler.removeCallbacks(quietHiddenKeyboard)
         mainHandler.postDelayed(quietHiddenKeyboard, HIDDEN_QUIET_DELAY_MS)
-        com.kingzcheung.xime.ocr.DocumentOcrActivity.finishHiddenHost()
         clearHardwareSurfaceBounds()
         if (::clipboardManager.isInitialized) clipboardManager.images.dismissPresentedPreview()
         if (::clipboardManager.isInitialized) clipboardManager.images.setKeyboardVisible(false)
         runtimeObserver?.stop()
-        clipboardSyncBridge?.setKeyboardVisible(false)
         cancelKeyboardResize()
-        if (!keepVoice) clearInputState()
+        clearInputState()
         // 手动切到的数字面板只算这一次输入：收起键盘就回到主键盘，下次弹出（同一个框或别的框）不再停在数字面板（#334）。
-        // 数字框（自动数字面板）、剪贴板表情这些覆盖页、留着的语音条都不动。
+        // 数字框（自动数字面板）、剪贴板表情这些覆盖页不动。
         // 开了「记住上次停在的数字/符号页」且这个框记着数字页时不复位（下次弹出本来就要回到它）；关着照 #334。
         // 同一个框收起再弹出不受这里影响：收起前已记下（keepKeyboardStateOnHide），弹出时放回（他 12-14）。
-        if (!keepVoice && lastStartWantedNumberPanel != true &&
+        if (lastStartWantedNumberPanel != true &&
             keyboardPageMemory.recall(keyboardPageMemoryOn()) == null && keyboardViewModel.page.value.let {
                 it is com.kingzcheung.xime.keyboard.KeyboardPage.Panel && it.type == com.kingzcheung.xime.keyboard.PanelType.NUMBER })
             keyboardViewModel.resetKeyboard(uiState.value.isAsciiMode,
@@ -6849,16 +6384,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         mainHandler.removeCallbacks(hideGlassBlurWindows)
         glassWindowVisible = true
         glassBlurWindows.values.forEach { it.setVisible(true) }
-        openPendingOcrPanel()
-        startVoiceAfterPermission()
-        // 收起期间模型可能被空闲卸载、设置里换了模型：语音图标重查一次是否「按下就能说」（后台查，不拉起语音进程）。
-        com.kingzcheung.xime.speech.VoiceModelResidency.refresh(this, uiState.value.voiceKeyboardLanguages.recognitionLanguage)
         requestHardwareCursorUpdates()
         startRuntimeObservation()
         // 键盘弹出时对比系统取色与缓存的动态主题色，壁纸取色变化则重建主题并热更新 UI。
         // 每次弹出只做两次资源读取对比，取色未变时零成本。
         KeyboardThemes.refreshDynamicSchemes(this)
-        clipboardSyncBridge?.setKeyboardVisible(true)
         // 短信弹窗里点「复制」时键盘被盖住，回来时输入框没变、不走 onStartInput，键盘重新显示时补读那一条。
         if (::clipboardManager.isInitialized) runCatching { clipboardManager.readMissedCopy() }
         if (::clipboardManager.isInitialized) clipboardManager.images.setKeyboardVisible(true)
@@ -6868,21 +6398,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      * 第一次点麦克风弹系统授权，允许后回到输入框时直接开始语音（2026-10-31 平板新装：原来要再点一次）。
      * 和点麦克风走同一条路；已经在语音中、或这个输入框不许语音时不开。
      */
-    private fun startVoiceAfterPermission() {
-        if (settingsPreviewEditor) return
-        if (!com.kingzcheung.xime.util.PermissionHelper.takeVoiceAfterGrant(this)) return
-        mainHandler.post {
-            if (!settingsPreviewEditor && !uiState.value.isVoiceMode) keyboardCallbacks?.onVoiceStickyToggle?.invoke()
-        }
-    }
 
-    private fun openPendingOcrPanel() {
-        if (settingsPreviewEditor) return
-        if (com.kingzcheung.xime.ocr.DocumentOcrActivity.takePending()) {
-            showScreenKeyboardFromHardware(OverlayRoute.Ocr)
-            keyboardViewModel.showOverlay(OverlayRoute.Ocr)
-        }
-    }
 
     /** 设置页要求打开的键盘调节／排列面板：只在本应用的输入框里打开，与菜单入口走同一条路。 */
     private fun openPendingKeyboardPanel() {
@@ -6911,12 +6427,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      * commit is dropped and its voice input session ends, releasing the microphone. Each caller
      * then gives [InputUIState.inputSessionId] a new value once its own cleanup is done.
      */
-    private fun newInputGeneration(keepVoice: Boolean = false) {
+    private fun newInputGeneration() {
         inputReadiness.newEditorSession()
         com.kingzcheung.xime.ui.keyboard.KeyPressOrder.discardDeferredTaps()
         keyRouter.finishHangulComposition(finishSpan = false)
         keyRouter.discardPendingCandidateCommit()
-        if (!keepVoice) voiceRecognitionHandler.endInputSession()
     }
 
     /**
@@ -6948,8 +6463,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         deleteDragActive.value = false
         newInputGeneration()
         if (uiState.value.handwritingExpanded) uiState.value = uiState.value.copy(handwritingExpanded = false)
-        if (uiState.value.voiceCollapsed) uiState.value = uiState.value.copy(voiceCollapsed = false)
-        voicePillByUser = false
         // 即使 Compose 在隐藏时尚未销毁，旧手写回调也不能再写入宿主。
         uiState.value = uiState.value.copy(inputSessionId = System.nanoTime())
         closeToolPanel()
@@ -6964,21 +6477,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         keyRouter.englishAutoSpace.disarm()
         if (!lockCompositionSuspended) inputCommands.submit { rimeEngine.clearQueuedComposition(); rimeEngine.clearQueuedT9Composition() }
         t9PartialSegments.clear()
-        // 录音已在本方法入口停止；这里仅重置语音 UI。
-        if (uiState.value.isVoiceMode || voiceRecordingStarted) {
-            isTrackingVoiceButtons = false
-            voiceRecordingStarted = false
-            voiceAmplitudeState.floatValue = 0f
-            uiState.value = uiState.value.copy(
-                isVoiceMode = false,
-                voiceSticky = false,
-                voiceButtonState = VoiceButtonState(),
-                voiceRecognitionState = RecognitionState.IDLE,
-                voiceRecognizedText = "",
-                voiceAmplitude = 0f
-            )
-            keyboardViewModel.exitVoice()
-        }
         uiState.value = uiState.value.copy(
             t9ResetSignal = uiState.value.t9ResetSignal + 1,
             t9RightCandidateSelectedCount = 0,
@@ -7154,8 +6652,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val state = uiState.value
         if (!(getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive &&
             state.inputProfile.scheme == com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN &&
-            !state.isAsciiMode && !state.inputTarget.isInternal && !isSecretEditor() && !isTerminalEditor() &&
-            !state.isVoiceMode && !voiceRecordingStarted && candidateState.value.isComposing &&
+            !state.isAsciiMode && !state.inputTarget.isInternal && !isSecretEditor() && !isTerminalEditor() && !false && candidateState.value.isComposing &&
             inlineComposition.active && !inlineComposition.text.isNullOrEmpty() && lastEditorIdentity != null &&
             TerminalEditor.inputTextLocation(this) == SettingsPreferences.INPUT_TEXT_INPUT_BOX) {
             lockCompositionSuspended = true
@@ -7173,7 +6670,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val packageName = lastEditorIdentity?.first ?: currentInputEditorInfo?.packageName
         val keys = inlineHandoffKeys(candidates.inputText, code)
         if (!inlineComposition.active || keys == null || packageName.isNullOrEmpty() || !candidates.isComposing ||
-            state.inputTarget.isInternal || state.isVoiceMode || voiceRecordingStarted || state.isAsciiMode ||
+            state.inputTarget.isInternal || false || state.isAsciiMode ||
             isSecretEditor() || isTerminalEditor() || schemaController.japaneseReadingOnScreen() ||
             isT9Schema(state.currentSchemaId) || com.kingzcheung.xime.settings.DoublePinyinSchemes.isK14(state.currentSchemaId) ||
             TerminalEditor.inputTextLocation(this) != SettingsPreferences.INPUT_TEXT_INPUT_BOX) return
@@ -7191,7 +6688,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val age = SystemClock.uptimeMillis() - handoff.at
         if (attribute == null || attribute.packageName != handoff.packageName || age !in 0..INLINE_HANDOFF_WINDOW_MS) return
         val state = uiState.value
-        if (inlineComposition.active || state.inputTarget.isInternal || state.isVoiceMode || state.isAsciiMode ||
+        if (inlineComposition.active || state.inputTarget.isInternal || state.isAsciiMode ||
             editorInputPolicy.field.scoped || EditorInfoClassifier.isSecretEditor(attribute) ||
             EditorInfoClassifier.isTerminalEditor(attribute) ||
             TerminalEditor.inputTextLocation(this) != SettingsPreferences.INPUT_TEXT_INPUT_BOX) {
@@ -7235,8 +6732,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
      * 宿主最近报来的折叠光标和它之前的一个（没有或有选区时为 -1）：听写中宿主重启输入框后，用来把光标放回原处。
      * 宿主重设文字时「光标到开头」那条可能先于重启送到，所以多留一个。
      */
-    private var voiceHostCaret = -1
-    private var voiceHostCaretBefore = -1
 
     /** 标记刚向输入框写入了 composing 文本；拼音编码同时记下文字（语音 partial 不记）。 */
     internal fun markInputBoxComposing(text: String? = null) {
@@ -7344,10 +6839,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             (afterLock && attribute.inputType != last.third) ||
             editorInputPolicy.field.scoped || EditorFieldPolicy.from(attribute).scoped ||
             EditorInfoClassifier.isSecretEditor(attribute) || EditorInfoClassifier.isTerminalEditor(attribute) ||
-            state.inputTarget.isInternal || state.isVoiceMode || voiceRecordingStarted) return false
+            state.inputTarget.isInternal) return false
         val selStart = attribute.initialSelStart
         val selEnd = attribute.initialSelEnd
-        val caretContinues = selStart >= 0 && selStart == selEnd && (selStart == voiceHostCaret || selStart == voiceHostCaretBefore ||
+        val caretContinues = selStart >= 0 && selStart == selEnd && (selStart == -1 || selStart == -1 ||
             ((if (AndroidPlatform.initialSurroundingText) attribute.getInitialTextAfterCursor(1, 0) else null)
                 ?: runCatching { ic.getTextAfterCursor(1, 0) }.getOrNull())?.isEmpty() == true)
         val resume = restartResume(TerminalEditor.inputTextLocation(this) == SettingsPreferences.INPUT_TEXT_INPUT_BOX,
@@ -7359,8 +6854,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             continueFieldAfterRestart(attribute, restarting)
             FileLogger.w("InputLifecycle", "composition kept after restart: composing=${candidateState.value.isComposing} " +
                 "queued=${inputCommands.hasPendingCommands}")
-            voiceHostCaretBefore = -1
-            voiceHostCaret = selStart
             return true
         }
         if (resume != RestartResume.ADOPT_INLINE || code == null) return false
@@ -7547,7 +7040,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         inputStallWatchdog?.stop()
         com.kingzcheung.xime.association.AssociationManager.flushLearning()
         runtimeObserver?.stop()
-        stopVoicePillResume()
         inputReadiness.close()
         serviceScope.cancel()
         super.onDestroy()
@@ -7565,7 +7057,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // recreates this service when another keyboard was used in between, and destroying the engine here
         // made the next keyboard open reload every dictionary behind "正在加载词库".
         AssociationManager.release()
-        voiceRecognitionHandler.release()
         com.kingzcheung.xime.handwriting.HandwritingEngine.release()
         ExtensionManager.release()
         com.kingzcheung.xime.association.NativeOnnxEngine.releaseSharedEnv()
@@ -7577,8 +7068,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     
     internal fun hideKeyboard() {
         if (collapseScreenKeyboardToHardwareToolbar()) return
-        // 语音听写中：收起成底部悬浮条，语音继续（仿 Gboard），不结束本次听写。
-        if (collapseToVoicePill(VoiceSessionEnd.COLLAPSE_BUTTON)) return
         KeyboardPanelLaunch.closeTypingTrial?.invoke()
         // 收起按钮：先记下停在哪页，下面 clearInputState 会关掉符号面板，键盘那边也会复位成字母页、清掉大写锁定。
         keepKeyboardStateOnHide()
@@ -7587,247 +7076,6 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         requestHideSelf(0)
     }
     
-    // 键盘被 App 收起时是否继续听写：按 voiceKeepsListeningAfter，现在一律结束（用户 11-02）。
-    private var voiceKeptAlive = false
-    /** 悬浮条是 App 收起键盘后自己弹出的：听写结束时一起收起。 */
-    private var voicePillAuto = false
-    /** 自己请求弹出悬浮条：这次显示请求不能当成用户点输入框而展开键盘。 */
-    private var voicePillSelfShow = false
-    /** 用户已经要求结束（返回键、输入框被清空）：随后的收起不能再续上听写。 */
-    private var voiceStopRequested = false
-    private var voiceFieldHadText = false
-
-    private fun voiceKeepsAliveOnHide(): Boolean = uiState.value.let {
-        it.isVoiceMode && it.voiceSticky && !it.isCompact && !voiceStopRequested && currentInputConnection != null &&
-            (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive &&
-            voiceKeepsListeningAfter(VoiceSessionEnd.APP_HIDES_KEYBOARD)
-    }
-
-    private fun stopVoiceBeforeLeaving() {
-        voiceStopRequested = true
-        mainHandler.removeCallbacks(showVoicePillAfterHide)
-        endVoiceSession()
-    }
-
-    private val showVoicePillAfterHide = Runnable {
-        if (isInputViewShown || currentInputConnection == null || !uiState.value.isVoiceMode || voiceStopRequested) return@Runnable
-        // 开车连续语音：用户自己收起的悬浮条被 App 暂时收走又弹回来，听写结束后也留着。
-        voicePillAuto = !(voicePillByUser && voicePillResumeEnabled())
-        voicePillSelfShow = true
-        uiState.value = uiState.value.copy(voiceCollapsed = true, handwritingExpanded = false)
-        applyWindowBackground()
-        requestShowSelf(0)
-        // 系统不让弹出时，麦克风不能在没有任何界面的情况下一直开着。
-        mainHandler.postDelayed(stopVoiceIfStillHidden, VOICE_PILL_SHOW_TIMEOUT_MS)
-    }
-
-    private val stopVoiceIfStillHidden = Runnable {
-        if (!isInputViewShown && uiState.value.isVoiceMode) {
-            voiceRecognitionHandler.endInputSession()
-            restoreAfterVoiceFinish()
-        }
-    }
-
-    // ---- 开车连续语音（VoicePillResume，设置里默认关） ----
-    /** 悬浮条是用户自己点收起变出来的；只有这种悬浮条才续听。 */
-    private var voicePillByUser = false
-    /** 悬浮条所在的应用：onStartInput 时 currentInputEditorInfo 已是新输入框，记号要记打断前的应用。 */
-    private var voicePillPackage: String? = null
-    private val voicePillResume by lazy { VoicePillResume(this) }
-    /** 这个输入框符合续听：键盘弹出时直接显示悬浮条并开麦。 */
-    private var voicePillResumePending = false
-    /** 连续语音：听写因发送停下，收尾完要在这个输入框接着听（键盘上或悬浮条上都算）。 */
-    private var voiceRelistenField: VoiceFieldKey? = null
-    /** 这段听写已经被要求收尾（点麦克风停、松开空格、换框等）：收尾期间发送不再接着听。 */
-    private var voiceEnding = false
-    /** 这段听写是自动续上的：悬浮条写明，免得用户不知道麦克风为什么开着。 */
-    private val voicePillAutoResumed = androidx.compose.runtime.mutableStateOf(false)
-
-    private fun voicePillResumeEnabled(): Boolean =
-        SettingsPreferences.isSttEnabled(this) && SettingsPreferences.isSttPillResume(this)
-
-    private fun voicePillResumeFieldAllowed(): Boolean {
-        val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
-        val inCall = audio.mode == android.media.AudioManager.MODE_IN_CALL ||
-            audio.mode == android.media.AudioManager.MODE_IN_COMMUNICATION
-        return voicePillResumeFieldAllows(com.kingzcheung.xime.settings.IncognitoState.sensitiveEditor,
-            editorInputPolicy.field.blocksVoice, inCall,
-            com.kingzcheung.xime.util.PermissionHelper.hasRecordAudioPermission(this))
-    }
-
-    /** 悬浮条听写正被发送、失焦或换输入框打断：记下应用，回来时续听。用户已要求停止、熄屏都不记。 */
-    private fun noteVoicePillInterrupted(end: VoiceSessionEnd) {
-        val state = uiState.value
-        if (!state.voiceCollapsed || !state.isVoiceMode || !state.voiceSticky || voiceStopRequested) return
-        if (!(getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive) { stopVoicePillResume(); return }
-        if (voicePillResumeArmsAfter(end, voicePillByUser, voicePillResumeEnabled()))
-            voicePillResume.arm(voicePillPackage)
-    }
-
-    /** 听写时输入框里光标前后各一个字（读不到时 null）：用来看输入框是不是被清空了。 */
-    private fun voiceFieldText(): String? = runCatching {
-        val ic = currentInputConnection
-        val before = ic?.getTextBeforeCursor(1, 0)
-        val after = ic?.getTextAfterCursor(1, 0)
-        if (before == null || after == null) null else before.toString() + after.toString()
-    }.getOrNull()
-
-    private fun android.view.inputmethod.EditorInfo?.voiceFieldKey(): VoiceFieldKey? =
-        this?.packageName?.takeIf { it.isNotEmpty() }?.let { VoiceFieldKey(it, fieldId) }
-
-    /** 发送打断了听写：记下这个输入框，收尾后接着听。连续语音关着、密码框、不许语音的框、熄屏都不记。 */
-    private fun relistenFieldAfterSend(textNow: CharSequence?): VoiceFieldKey? =
-        voiceRelistenArmsAfterSend(
-            enabled = voicePillResumeEnabled() && voicePillResumeFieldAllowed() &&
-                (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
-            userEnding = voiceEnding, keyboardOwnField = voiceTarget.internal,
-            secret = EditorInfoClassifier.isSecretEditor(currentInputEditorInfo),
-            field = currentInputEditorInfo.voiceFieldKey(), textNow = textNow)
-
-    /** 用户自己停下：不再自动续听。 */
-    private fun stopVoicePillResume() {
-        voicePillResume.disarm()
-        voiceRelistenField = null
-        voicePillResumePending = false
-        cancelVoicePillResume()
-    }
-
-    /** 已排好、还没开麦的续听；这段时间里宿主再要求弹键盘不算用户要展开（见 onShowInputRequested）。 */
-    private var voicePillResumeScheduled = false
-
-    private fun scheduleVoicePillResume() {
-        mainHandler.removeCallbacks(resumeVoicePill)
-        mainHandler.postDelayed(resumeVoicePill, VOICE_PILL_RESUME_DELAY_MS)
-        voicePillResumeScheduled = true
-    }
-
-    private fun cancelVoicePillResume() {
-        mainHandler.removeCallbacks(resumeVoicePill)
-        mainHandler.removeCallbacks(relistenVoice)
-        voiceRelistenField = null
-        voicePillResumeScheduled = false
-    }
-
-    private fun scheduleVoiceRelisten() {
-        mainHandler.removeCallbacks(resumeVoicePill)
-        mainHandler.removeCallbacks(relistenVoice)
-        mainHandler.postDelayed(relistenVoice, VOICE_PILL_RESUME_DELAY_MS)
-        voicePillResumeScheduled = true
-    }
-
-    /** 连续语音发送后接着听：开麦前再查窗口在显示、焦点还在原来那个输入框、这个框允许。 */
-    private val relistenVoice = Runnable {
-        voicePillResumeScheduled = false
-        val target = voiceRelistenField
-        voiceRelistenField = null
-        if (!isInputViewShown || currentInputConnection == null || uiState.value.isVoiceMode) return@Runnable
-        if (!voicePillResumeEnabled() || !voicePillResumeFieldAllowed() ||
-            !voiceRelistenApplies(target, currentInputEditorInfo.voiceFieldKey())) return@Runnable
-        // 接着听了：悬浮条「回到这个应用接着听」的记号用不着了，这段再被打断时重新记。
-        voicePillResume.disarm()
-        keyboardCallbacks?.onVoiceStickyToggle?.invoke()
-        if (uiState.value.isVoiceMode && uiState.value.voiceCollapsed) voicePillAutoResumed.value = true
-    }
-
-    /** 真正开麦前再查一遍：窗口在显示、有输入框焦点、悬浮条还在、这个框允许。 */
-    private val resumeVoicePill = Runnable {
-        voicePillResumeScheduled = false
-        val state = uiState.value
-        if (!isInputViewShown || currentInputConnection == null || state.isVoiceMode || !state.voiceCollapsed) return@Runnable
-        if (!voicePillResumeEnabled() || !voicePillResume.appliesTo(currentInputEditorInfo?.packageName) ||
-            !voicePillResumeFieldAllowed()) return@Runnable
-        // 用掉这次记号；这段听写再被打断时重新记。
-        voicePillResume.disarm()
-        keyboardCallbacks?.onVoiceStickyToggle?.invoke()
-        if (uiState.value.isVoiceMode) voicePillAutoResumed.value = true
-    }
-
-    private fun canCollapseToVoicePill(): Boolean = uiState.value.let {
-        it.isVoiceMode && it.voiceSticky && !it.voiceCollapsed && !it.isCompact
-    }
-
-    private fun collapseToVoicePill(end: VoiceSessionEnd): Boolean {
-        if (!voiceKeepsListeningAfter(end) || !canCollapseToVoicePill()) return false
-        keyboardViewModel.closeOverlay()
-        closeToolPanel()
-        closeClipboardSearch(openBoard = false)
-        voicePillByUser = end == VoiceSessionEnd.COLLAPSE_BUTTON
-        voicePillPackage = currentInputEditorInfo?.packageName
-        // 键盘先淡出下沉，再换成悬浮条淡入上浮（用户 10-20：收起、弹出、消失都要动效）。
-        swapKeyboardContent {
-            uiState.value = uiState.value.copy(voiceCollapsed = true, handwritingExpanded = false)
-            applyWindowBackground()
-        }
-        return true
-    }
-
-    private fun expandFromVoicePill() {
-        if (!uiState.value.voiceCollapsed) return
-        voicePillAuto = false
-        // 展开键盘就是要自己打字：开车连续语音到此为止。
-        voicePillByUser = false
-        stopVoicePillResume()
-        swapKeyboardContent {
-            clearHardwareSurfaceBounds()
-            uiState.value = uiState.value.copy(voiceCollapsed = false)
-            applyWindowBackground()
-        }
-    }
-
-    /** 语音悬浮条正在屏幕上（由悬浮条自己的组合进出维护），收起窗口前据此决定要不要先播退场。 */
-    internal var voicePillOnScreen = false
-    private var animatedHidePending = false
-
-    /**
-     * 整块输入法内容先淡出并下沉 [CONTENT_SHIFT_DP]，执行 [change]（换成键盘或悬浮条），再淡入上浮。
-     * 时长沿用统一动效：退场 180ms、进场 200ms。
-     */
-    private fun swapKeyboardContent(change: () -> Unit) {
-        if (!::keyboardContainer.isInitialized || !isInputViewShown) { change(); return }
-        val shift = CONTENT_SHIFT_DP * resources.displayMetrics.density
-        keyboardContainer.animate().cancel()
-        keyboardContainer.animate().alpha(0f).translationY(shift)
-            .setDuration(com.kingzcheung.xime.ui.theme.CyMotion.LONG_EXIT.toLong())
-            .setInterpolator(android.view.animation.AccelerateInterpolator())
-            .withEndAction {
-                change()
-                keyboardContainer.animate().alpha(1f).translationY(0f)
-                    .setDuration(com.kingzcheung.xime.ui.theme.CyMotion.MEDIUM.toLong())
-                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-            }.start()
-    }
-
-    /** 悬浮条在屏幕上时，窗口收起（点别处失焦、系统收起）先播退场再真正收起，不再一下子消失。 */
-    override fun hideWindow() {
-        if (!voicePillOnScreen || animatedHidePending || !::keyboardContainer.isInitialized || !isInputViewShown) {
-            super.hideWindow(); return
-        }
-        animatedHidePending = true
-        keyboardContainer.animate().cancel()
-        keyboardContainer.animate().alpha(0f).translationY(CONTENT_SHIFT_DP * resources.displayMetrics.density)
-            .setDuration(com.kingzcheung.xime.ui.theme.CyMotion.LONG_EXIT.toLong())
-            .setInterpolator(android.view.animation.AccelerateInterpolator())
-            .withEndAction {
-                animatedHidePending = false
-                superHideWindow()
-                keyboardContainer.alpha = 1f
-                keyboardContainer.translationY = 0f
-            }.start()
-    }
-
-    private fun superHideWindow() = super.hideWindow()
-
-    override fun showWindow(showInput: Boolean) {
-        // 退场动画中又要弹出：取消退场，内容恢复原样。
-        if (animatedHidePending && ::keyboardContainer.isInitialized) {
-            animatedHidePending = false
-            keyboardContainer.animate().cancel()
-            keyboardContainer.alpha = 1f
-            keyboardContainer.translationY = 0f
-        }
-        super.showWindow(showInput)
-    }
-
     private var compositionRefreshJob: kotlinx.coroutines.Job? = null
 
     /** Refresh requests never run JNI or plugin transforms on Main, nor fabricate an empty state on contention. */
@@ -7972,15 +7220,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             } else outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
             return
         }
-        if (state.isCompact || state.voiceCollapsed) {
+        if (state.isCompact ) {
             val height = window.window?.decorView?.height ?: resources.displayMetrics.heightPixels
             // A toolbar resting on the bottom edge (Samsung bar or the Gboard pill) is reported as
             // occupied space, so apps lift their input field above it rather than under it.
             // 语音悬浮条靠边的竖条不占 App 底部；拖动和归位期间留空不变，免得 App 每帧跟着上下跳。
             val toolbarReserve = hardwareToolbarBounds.value?.takeIf {
-                !(state.voiceCollapsed && it.height() > it.width()) &&
-                ((state.voiceCollapsed && hardwareToolbarPosition.value.yFraction >= 1f) ||
-                    height - it.bottom <= (24 * resources.displayMetrics.density).roundToInt())
+                height - it.bottom <= (24 * resources.displayMetrics.density).roundToInt()
             }?.top ?: height
             val candidateBottomReserve = hardwareCandidateBounds?.takeIf {
                 state.isCompact &&
@@ -7988,8 +7234,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                     height - it.bottom <= (24 * resources.displayMetrics.density).roundToInt()
             }?.top ?: height
             val liveReserve = minOf(toolbarReserve, candidateBottomReserve)
-            val bottomReserve = if (state.voiceCollapsed && voicePillMoving) voicePillReserveTop ?: liveReserve
-                else liveReserve.also { voicePillReserveTop = if (state.voiceCollapsed) it else null }
+            val bottomReserve = liveReserve
             outInsets.contentTopInsets = bottomReserve.coerceIn(0, height)
             outInsets.visibleTopInsets = bottomReserve.coerceIn(0, height)
             if (state.isCompact && hardwareCandidateMenuOpen) {
@@ -8437,7 +7682,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         val state = uiState.value
         val profile = state.inputProfile
         return when {
-            state.isVoiceMode -> com.kingzcheung.xime.stats.TypingStatsData.Source.VOICE
+            false -> com.kingzcheung.xime.stats.TypingStatsData.Source.VOICE
             profile.mode == com.kingzcheung.xime.settings.InputMode.HANDWRITING ||
                 (keyboardViewModel.page.value.underlyingPage() as? KeyboardPage.Main)?.type == com.kingzcheung.xime.keyboard.MainType.HANDWRITING ->
                 com.kingzcheung.xime.stats.TypingStatsData.Source.HANDWRITING

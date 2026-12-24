@@ -191,7 +191,7 @@ object SpellingPatches {
      * 模糊音排在最前，仍按拼音派生（fan 先派生出 fang，再合成 14 键的 DAB）。九键另外按自己的数字拼写规则处理。
      * 设置页把模糊音放在「九键与 14 键」页，14 键却一直没写规则，开了也不模糊（11-01 反馈）。
      */
-    internal val builtinFullPinyinSchemas: List<String> = listOf("rime_ice", "pinyin_14jian") + BuiltinLetterLayouts.ids
+    internal val builtinFullPinyinSchemas: List<String> = listOf("rime_ice") + BuiltinLetterLayouts.ids
 
     internal fun fullPinyinSchemas(context: Context): List<String> = (builtinFullPinyinSchemas +
         runCatching { CustomKeyboardLayouts.load(context).map { it.id } }.getOrDefault(emptyList())).distinct()
@@ -598,7 +598,7 @@ object SpellingPatches {
             // 只剩空的 patch: 时 librime 会当成无效补丁：文件是我们写的这一段撑起来的，直接删掉。
             return custom.delete()
         }
-        CellDictionaryStore.writeAtomic(custom, updated)
+        DictFiles.writeAtomic(custom, updated)
         return true
     }
 

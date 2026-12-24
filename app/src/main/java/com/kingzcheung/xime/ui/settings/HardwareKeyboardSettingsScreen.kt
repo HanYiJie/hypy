@@ -41,7 +41,7 @@ fun HardwareKeyboardSettingsContent(onBack: () -> Unit) {
             Text("工具快捷键", style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.settingsSearchAnchor("工具快捷键", bleed = 8.dp, bleedVertical = 4.dp).fillMaxWidth())
             HardwareOption("Ctrl / Alt 组合键", "关闭后，由当前应用处理以下组合键", options.toolShortcuts) { save("tool_shortcuts", it) }
-            Text("Ctrl + .：切换中英文标点(英文模式固定半角)。\nCtrl + 回车：发送。\nAlt + V：打开或关闭剪贴板，方向键选择，回车粘贴并关闭，Esc 取消。\nAlt + H：开始或停止语音输入。\nSYM 键（有的全键盘手机）：打开或关闭符号页。", style = MaterialTheme.typography.bodyMedium)
+            Text("Ctrl + .：切换中英文标点(英文模式固定半角)。\nCtrl + 回车：发送。\nAlt + V：打开或关闭剪贴板，方向键选择，回车粘贴并关闭，Esc 取消。\nSYM 键（有的全键盘手机）：打开或关闭符号页。", style = MaterialTheme.typography.bodyMedium)
             Text("候选翻页", style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.settingsSearchAnchor("候选翻页", bleed = 8.dp, bleedVertical = 4.dp).fillMaxWidth())
             HardwareArrowKeysOption(options.arrowKeys) {
@@ -111,8 +111,6 @@ fun HardwareKeyboardSettingsContent(onBack: () -> Unit) {
                 lockMessage = hiddenNote) { save(HardwareToolbarButton.EMOJI.key, it) }
             HardwareOption("剪贴板", "在工具栏显示剪贴板按钮", options.toolbarClipboard,
                 lockMessage = hiddenNote) { save(HardwareToolbarButton.CLIPBOARD.key, it) }
-            HardwareOption("语音", "在工具栏显示语音按钮", options.toolbarVoice,
-                lockMessage = hiddenNote) { save(HardwareToolbarButton.VOICE.key, it) }
             HardwareOption("手写", "在工具栏显示手写按钮，可在手写面板切换至公式输入", options.toolbarHandwriting,
                 lockMessage = hiddenNote) { save(HardwareToolbarButton.HANDWRITING.key, it) }
             HardwareOption("设置按钮", "在工具栏显示设置齿轮按钮", options.toolbarSettings,

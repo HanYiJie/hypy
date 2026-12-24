@@ -2,7 +2,7 @@ package com.kingzcheung.xime.service
 
 /**
  * Quick-send form transitions. The form's fields in [InputUIState] change only here, so every way
- * of opening it (new, edit, OCR review) and every way of closing it (its button, the tool panel,
+ * of opening it (new, edit) and every way of closing it (its button, the tool panel,
  * the window hiding, the compact toolbar) leaves the same state behind.
  */
 internal const val KAOMOJI_DRAFT_SENTINEL = "__kaomoji_draft__"
@@ -13,11 +13,11 @@ internal object QuickSendTransitions {
         itemId: Long? = null,
         text: String = "",
         code: String = "",
-        ocr: Boolean = false,
+        @Suppress("UNUSED_PARAMETER") ocr: Boolean = false,
         kaomoji: Boolean = false,
     ) =
         state.copy(
-            showQuickSendForm = true, ocrDraft = ocr,
+            showQuickSendForm = true,
             quickSendFormFocused = true, quickSendCodeFocused = false,
             quickSendEditingItemId = itemId,
             quickSendEditingItemText = text,
@@ -26,7 +26,7 @@ internal object QuickSendTransitions {
         )
 
     fun close(state: InputUIState, enterKeyText: String) = state.copy(
-        showQuickSendForm = false, ocrDraft = false,
+        showQuickSendForm = false,
         quickSendFormFocused = false, quickSendCodeFocused = false,
         quickSendEditingItemId = null, quickSendEditingItemText = "", quickSendEditingItemCode = "",
         enterKeyText = enterKeyText,

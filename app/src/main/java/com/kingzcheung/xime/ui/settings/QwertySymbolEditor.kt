@@ -219,15 +219,17 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     Column(modifier.settingsVerticalScroll().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     val sideIndex = sideTargets.indexOf(side)
     val customIndex = customLayouts.indexOfFirst { it.id == merged }
-    PrimaryScrollableTabRow(selectedTabIndex = if (sideIndex >= 0) 3 + customLayouts.size + sideIndex
-        else if (customIndex >= 0) 3 + customIndex else if (fourteen) 2 else if (english) 1 else 0,
-        edgePadding = 0.dp) {
+    val letterTabs = 2
+    PrimaryScrollableTabRow(selectedTabIndex = when {
+        sideIndex >= 0 -> letterTabs + customLayouts.size + sideIndex
+        customIndex >= 0 -> letterTabs + customIndex
+        english -> 1
+        else -> 0
+    }, edgePadding = 0.dp) {
         Tab(selected = sideTarget == null && !english && merged == null, onClick = { changeTab(false, null) }, enabled = !busy,
             text = { Text("中文26键") })
         Tab(selected = sideTarget == null && english, onClick = { changeTab(true, null) }, enabled = !busy,
             text = { Text("英文26键") })
-        Tab(selected = sideTarget == null && fourteen, onClick = { changeTab(false, null, FOURTEEN) }, enabled = !busy,
-            text = { Text("中文14键") }, modifier = Modifier.testTag("symbol-target:k14"))
         // 自建的双字母布局各有一页，标签用布局自己的名字；没有合并键的自建布局按 26 键位置，在「中文26键」里改。
         customLayouts.forEach { layout ->
             Tab(selected = sideTarget == null && merged == layout.id, onClick = { changeTab(false, null, layout.id) }, enabled = !busy,

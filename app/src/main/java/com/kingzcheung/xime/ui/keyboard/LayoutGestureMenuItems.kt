@@ -15,7 +15,6 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 internal fun ToolbarButton.appliesTo(kind: LayoutKind): Boolean = when (this) {
     ToolbarButton.GLIDE -> kind == LayoutKind.ALPHABETIC || kind == LayoutKind.T9
     ToolbarButton.T9_FLICK -> kind == LayoutKind.T9
-    ToolbarButton.FOURTEEN_SWIPE -> kind == LayoutKind.MERGED
     ToolbarButton.KANA_HINTS -> kind == LayoutKind.KANA_KEYPAD
     ToolbarButton.FLICK_DISC -> kind in setOf(LayoutKind.T9, LayoutKind.MERGED, LayoutKind.KANA_KEYPAD)
     else -> true
@@ -24,7 +23,6 @@ internal fun ToolbarButton.appliesTo(kind: LayoutKind): Boolean = when (this) {
 internal fun ToolbarButton.gestureOn(prefs: KeyboardInputPreferences, chinese: Boolean = false, nine: Boolean = false): Boolean = when (this) {
     ToolbarButton.GLIDE -> if (nine) prefs.t9GlideActive else if (chinese) prefs.chineseGlideActive else prefs.englishGlideActive
     ToolbarButton.T9_FLICK -> prefs.t9FlickLettersActive
-    ToolbarButton.FOURTEEN_SWIPE -> prefs.fourteenLetterSwipeActive
     ToolbarButton.KANA_HINTS -> prefs.kanaDirectionHints
     ToolbarButton.FLICK_DISC -> prefs.flickDirectionDisc
     else -> false
@@ -44,7 +42,6 @@ internal fun ToolbarButton.gestureKeys(): List<String> = when (this) {
 internal fun ToolbarButton.keySlideTarget(chinese: Boolean = false, nine: Boolean = false): Pair<SlideKeyboard, KeySlide>? = when (this) {
     ToolbarButton.GLIDE -> (if (nine) SlideKeyboard.T9 else if (chinese) SlideKeyboard.CHINESE_LETTERS else SlideKeyboard.OTHER_LETTERS) to KeySlide.GLIDE
     ToolbarButton.T9_FLICK -> SlideKeyboard.T9 to KeySlide.KEY_LETTERS
-    ToolbarButton.FOURTEEN_SWIPE -> SlideKeyboard.MERGED to KeySlide.KEY_LETTERS
     else -> null
 }
 

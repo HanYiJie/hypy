@@ -71,6 +71,7 @@ internal val tierNames = mapOf(PerformanceTier.HIGH to "高配", PerformanceTier
  * 每档说明：先写按键效果和档位关掉的几项，语音开着时再写语音模型怎么释放（语音关着时模型不加载，不写）。
  * 用户 11-03「档位要更强」：中配、低配还会关掉液态玻璃等，高配不替用户打开没开过的效果。
  */
+@Suppress("UNUSED_PARAMETER")
 private fun tierHint(tier: PerformanceTier, speech: Boolean, hasSecondPass: Boolean): String = when (tier) {
     PerformanceTier.HIGH -> "按下亮起，开启回弹和炫光"
     PerformanceTier.MEDIUM -> "按键只亮灭，关闭液态玻璃"
@@ -87,13 +88,9 @@ private data class CostFacts(val on: Set<String>, val nineKey: Boolean, val t9Mo
 private fun readCostFacts(context: android.content.Context): CostFacts {
     val nineKey = PerformanceCosts.nineKey(context)
     // 已应用的导入词库一共多少词（词库页「应用更改」之后才算）。
-    val words = runCatching {
-        val state = com.kingzcheung.xime.settings.CellDictionaryManager.store(context).read()
-        state.installed.filter { it.id in state.applied }.sumOf { it.count }
-    }.getOrDefault(0)
+    val words = 0
     return CostFacts(PerformanceCosts.enabled(context), nineKey, nineKey && PerformanceCosts.t9ModelActive(context), words)
 }
-private fun idleLabel(minutes: Int) = if (minutes == 0) "永不" else "$minutes 分钟"
 
 /** 「自动」那一行：选哪档，卡在内存或还没测时括号里写一句。 */
 internal fun autoLine(verdict: PerformanceTiers.Verdict, memoryBytes: Long?): String {
@@ -171,21 +168,9 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
     var cpuSkipped by remember { mutableStateOf<CpuBenchmarkRunner.Skip?>(null) }
     // 点「重测」测完后写「刚重测」：测得快、数又差不多时，看起来像没反应（GitHub #268）。
     var cpuRetested by remember { mutableStateOf(false) }
-    // 语音关着时不开麦，模型不加载：两个语音滑条不显示，常驻的语音模型也不算开销（存的值不变）。
-    val speech = remember { SettingsPreferences.isSttEnabled(context) }
-    // 二次校正只有「两遍识别」的语音模型才有（SherpaSpeechEngine.hasRefinement）；所有语言都只用一个模型时
-    // 这一项不起作用，就不显示（用户 11-01），存的值不变。读不出来时照常显示。
-    // remember 不放在 && 短路后面（1.16.11 手写闪退同类），先无条件算，再和 speech 相与。
-    val anyTwoPassModel = remember {
-        runCatching {
-            val models = com.kingzcheung.xime.speech.AsrModelManager(context)
-            com.kingzcheung.xime.settings.InputLanguage.speech.any { language ->
-                models.getSelectedModelId(language) in setOf(com.kingzcheung.xime.speech.SpeechModelCatalog.TWO_PASS,
-                    com.kingzcheung.xime.speech.SpeechModelCatalog.ZIPFORMER_TWO_PASS)
-            }
-        }.getOrDefault(true)
-    }
-    val hasSecondPass = speech && anyTwoPassModel
+    // 语音已下线：不显示语音释放滑条，也不把语音常驻算进开销。
+    val speech = false
+    val hasSecondPass = false
     val current = PerformanceProfile.matching(settings)
     val costSource = rememberPerformanceCostSource()
     val facts by produceState<CostFacts?>(null, version) {
@@ -216,47 +201,22 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
     // 等页面先画完再测，免得和打开页面的绘制抢核、把数测高。
     LaunchedEffect(Unit) { if (device.cpu == null) { kotlinx.coroutines.delay(600); measureCpu(force = false) } }
     fun custom(next: PerformanceSettings) { PerformanceProfile.applyCustom(context, next); refresh() }
-    fun voiceResident(s: PerformanceSettings) = speech && s.speechEngineIdleMinutes == 0
     // 某组档位值下的总开销：档位管的几项换成这组值，别的开关、词库、九键模型照现在的算。
     fun loadFor(s: PerformanceSettings): PerformanceCosts.Load? {
         val source = costSource ?: return null
         val f = facts ?: return null
-        return PerformanceCosts.load(source.device, PerformanceCosts.projected(f.on, s), voiceResident(s), f.t9Model, f.dictionaryWords)
+        return PerformanceCosts.load(source.device, PerformanceCosts.projected(f.on, s), voiceResident = false, f.t9Model, f.dictionaryWords)
     }
     val currentLoad = facts?.let { f -> costSource?.let { source ->
-        PerformanceCosts.load(source.device, f.on, voiceResident(settings), f.t9Model, f.dictionaryWords) } }
+        PerformanceCosts.load(source.device, f.on, voiceResident = false, f.t9Model, f.dictionaryWords) } }
     val fullLoad = facts?.let { f -> costSource?.let { source ->
         PerformanceCosts.load(source.device, PerformanceCosts.fullOn(source.device, f.nineKey), speech,
             f.nineKey && source.device.t9Model != null, f.dictionaryWords) } }
-    /**
-     * 语音不常驻的档：用完以后模型还在内存里留多久（12-13 他：低配、中配占用显示得一模一样，
-     * 其实一个用完 1 分钟就放，一个留 30 分钟）。总开销只算常驻的，这一行把「用后留多久」写出来。
-     */
-    fun voiceHoldLine(costDevice: PerformanceCosts.Device, s: PerformanceSettings): String {
-        val minutes = s.speechEngineIdleMinutes
-        if (!speech || minutes == 0) return ""
-        val voice = costDevice.voiceResident ?: return ""
-        val memory = voice.memoryMb?.takeIf { it >= 1 } ?: return ""
-        val about = if (voice.estimated) "约" else ""
-        return "\n语音用后内存$about +${memory.roundToInt()} MB，空闲 $minutes 分钟后释放"
-    }
     fun tierLine(tier: PerformanceTier): String {
         val applied = PerformanceProfile.applied(settings, tier)
         val load = loadFor(applied) ?: return tierHint(tier, speech, hasSecondPass)
         val costDevice = costSource?.device ?: return tierHint(tier, speech, hasSecondPass)
-        val label = if (speech && tier == PerformanceTier.HIGH) "总开销（含语音常驻估算）" else "总开销"
-        return tierHint(tier, speech, hasSecondPass) + "\n$label：" + (PerformanceCosts.describeLoad(load, costDevice) ?: "没有额外开销") +
-            voiceHoldLine(costDevice, applied)
-    }
-    /**
-     * 刻度条用：语音用后留得越久，越靠「全开」那头。按释放滑条的档位折一部分常驻内存（同 [PerformanceProfile.score]），
-     * 只用来排刻度，不写进「总开销」的数字。不然低配、中配两个刻度叠在一起。
-     */
-    fun withVoiceHold(load: PerformanceCosts.Load, s: PerformanceSettings): PerformanceCosts.Load {
-        val memory = costSource?.device?.voiceResident?.memoryMb ?: return load
-        if (!speech || s.speechEngineIdleMinutes == 0) return load
-        val share = PerformanceProfile.idleLevelIndex(s.speechEngineIdleMinutes).toDouble() / (PerformanceProfile.idleLevels.size - 1)
-        return load.copy(memoryMb = load.memoryMb + memory * share)
+        return tierHint(tier, speech, hasSecondPass) + "\n总开销：" + (PerformanceCosts.describeLoad(load, costDevice) ?: "没有额外开销")
     }
     // 开销列表里的开关：和各自设置页写同一个值。
     fun toggle(item: PerformanceCosts.Item, on: Boolean) {
@@ -303,11 +263,8 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
             }
             item {
                 SettingsSection(title = "档位") {
-                    PerformanceScale(settings, currentLoad?.let { withVoiceHold(it, settings) }, fullLoad,
-                        ladder.associateWith { tier ->
-                            val applied = PerformanceProfile.applied(settings, tier)
-                            loadFor(applied)?.let { withVoiceHold(it, applied) }
-                        })
+                    PerformanceScale(settings, currentLoad, fullLoad,
+                        ladder.associateWith { tier -> loadFor(PerformanceProfile.applied(settings, tier)) })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     // 还没测时「自动」保留原来套上的那档（老用户升级不会先被降一档），测完再按实测改。
@@ -344,44 +301,15 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
                     }
                 }
             }
-            if (speech) item {
-                SettingsSection(title = "明细") {
-                    // 分档横条，与「输入体验」里长按时长等设置同一样式：标题写当前值，下面一行说明，再是分档滑块。
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (hasSecondPass) {
-                            IdleLevelSlider("语音二次校正空闲后释放", settings.speechRefinerIdleMinutes,
-                                "释放后再用时稍慢",
-                                "speech-refiner-idle-slider") { custom(settings.copy(speechRefinerIdleMinutes = it)) }
-                            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                        }
-                        IdleLevelSlider("语音模型空闲后全部释放", settings.speechEngineIdleMinutes,
-                            "“永不”最快，但最占内存",
-                            "speech-engine-idle-slider",
-                            neverWarning = PerformanceCosts.voiceResidentWarning(costSource)) {
-                            custom(settings.copy(speechEngineIdleMinutes = it))
-                        }
-                    }
-                }
-            }
             item {
                 // 当前开着的耗性能的东西合起来的开销，和各开关下面那行同一张表（用户 11-02）；每项右边能直接关（用户 11-03）。
                 val f = facts
                 PerformanceCostTotalSection(costSource, f?.on.orEmpty(), currentLoad.takeIf { f != null },
-                    voiceResident = voiceResident(settings), t9Model = f?.t9Model == true, dictionaryWords = f?.dictionaryWords ?: 0,
+                    voiceResident = false, t9Model = f?.t9Model == true, dictionaryWords = f?.dictionaryWords ?: 0,
                     shownOff = shownOff, onToggle = ::toggle)
             }
-            onOpenSetupGuide?.let { open ->
-                item {
-                    SettingsSection(title = "模型") {
-                        SettingsItem(icon = Icons.TwoTone.Tune, title = "按设备推荐配置",
-                            subtitle = "语音、整句、联想用哪些模型，删掉用不到的",
-                            onClick = open, showArrow = true)
-                    }
-                }
-            }
             item {
-                Text(if (speech) "下次说话时生效。"
-                    else "语音转文本关着。",
+                Text("切换档位后立即生效。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 24.dp))
             }
@@ -412,48 +340,6 @@ internal fun TierRow(title: String, subtitle: String, selected: Boolean, enabled
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-private val idleLevels = PerformanceProfile.idleLevels
-
-@Composable
-private fun IdleLevelSlider(
-    title: String, minutes: Int, description: String, tag: String,
-    /** 滑到“永不”时（拖动中就显示）在滑条下面用醒目色写的提醒；null 不写。 */
-    neverWarning: String? = null,
-    onChoose: (Int) -> Unit,
-) {
-    // 旧设置里可能有不在档位上的值：落到最接近的档显示，拖动后才改。
-    val index = PerformanceProfile.idleLevelIndex(minutes)
-    var position by remember(minutes) { mutableStateOf(index.toFloat()) }
-    val shown = idleLevels[position.roundToInt().coerceIn(idleLevels.indices)]
-    // 和「按键效果」里的滑条同一写法：标题 + 主题色当前值一行，说明，滑条；两端标出最短和“永不”。
-    Column(Modifier.settingsSearchAnchor(title, bleed = 16.dp, bleedVertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.width(8.dp))
-            Text(idleLabel(shown), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-        }
-        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(8.dp))
-        Slider(value = position, onValueChange = { position = it }, modifier = Modifier.testTag(tag),
-            // 松手时按滑块当时的位置取值：点一下滑条时 onValueChange 和这里在同一帧里先后调用，
-            // 组合里算的 shown 还是旧值，原来点选的档位不会保存（GitHub #128）。
-            onValueChangeFinished = {
-                val chosen = idleLevels[position.roundToInt().coerceIn(idleLevels.indices)]
-                if (chosen != minutes) onChoose(chosen)
-            },
-            valueRange = 0f..(idleLevels.size - 1).toFloat(), steps = idleLevels.size - 2)
-        Row(Modifier.fillMaxWidth()) {
-            Text(idleLabel(idleLevels.first()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
-            Text(idleLabel(idleLevels.last()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (shown == 0 && neverWarning != null) {
-            Text(neverWarning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 4.dp).testTag("$tag-never-warning"))
         }
     }
 }

@@ -187,17 +187,7 @@ object AssociationService {
                 ordered.take(topK)
             }
         }
-        val imported = withContext(Dispatchers.IO) {
-            try {
-                com.kingzcheung.xime.settings.CellDictionaryManager.store(context).englishCompletions(prefix, topK)
-            } catch (e: java.io.IOException) {
-                Log.w(TAG, "Cannot read imported English words", e)
-                emptyList()
-            } catch (e: IllegalArgumentException) {
-                Log.w(TAG, "Invalid imported dictionary state", e)
-                emptyList()
-            }
-        }
+        val imported = emptyList<String>()
         // 「拼错时给正确的词」（12-14 起默认开）：打的本身不是词时，给只差一处的常用词和拆开的连写词：
         // fime → fine、teh → the、thankyou → thank you、thr → the、ot → of（[TypoCorrection]），按这块键盘上的键距和前一个词排。
         // 还能补全时改正词和补全词放在一起按同一个分数排（thr：the 在 three 前面），不是二选一。

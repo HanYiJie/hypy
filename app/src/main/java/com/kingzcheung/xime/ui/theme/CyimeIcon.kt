@@ -19,12 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import com.kingzcheung.xime.R
 
-private fun iconResource(style: VisualStyle): Int = when (style) {
-    VisualStyle.NEON -> R.drawable.cyime_mark_neon
-    VisualStyle.GLASS -> R.drawable.cyime_mark_glass
-    VisualStyle.FROST -> R.drawable.cyime_mark_frost
-    else -> R.drawable.cyime_mark_facet
-}
+/** HyPy Twin Marks；样式参数保留以兼容导出/预览调用。 */
+private fun iconResource(style: VisualStyle): Int = R.drawable.hypy_launcher_bare
 
 /** Export the production vector, rather than a second drawing implementation. */
 object CyimeIconGenerator {

@@ -145,6 +145,20 @@ object CustomImageTheme {
      */
     fun importImage(context: Context, uri: Uri): String = importAs(context, uri, FILE_PREFIX)
 
+    private fun decodeGalleryBitmap(context: Context, uri: Uri): Bitmap {
+        return android.graphics.ImageDecoder.decodeBitmap(
+            android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+        ) { decoder, info, _ ->
+            val maxSide = maxOf(info.size.width, info.size.height)
+            val ratio = minOf(1f, 2048f / maxSide)
+            decoder.setTargetSize(
+                (info.size.width * ratio).toInt().coerceAtLeast(1),
+                (info.size.height * ratio).toInt().coerceAtLeast(1),
+            )
+            decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+    }
+
     private fun importAs(context: Context, uri: Uri, prefix: String): String {
         val dir = themesDir(context).apply { mkdirs() }
         // 相册、文件管理器可能只给 image/*，按文件头识别。GIF 一旦转成 Bitmap 就只剩第一帧。
@@ -181,7 +195,7 @@ object CustomImageTheme {
                 }
             }
         }
-        val bitmap = com.kingzcheung.xime.ocr.loadOcrGalleryImage(context, uri)
+        val bitmap = decodeGalleryBitmap(context, uri)
         // 轮播图片一次选好几张，同一毫秒里也不能重名。
         val name = if (prefix == SLIDE_PREFIX) "$prefix${System.currentTimeMillis()}-${(0..99999).random()}.jpg"
             else "$prefix${System.currentTimeMillis()}.jpg"

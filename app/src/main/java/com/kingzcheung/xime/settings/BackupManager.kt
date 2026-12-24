@@ -19,7 +19,7 @@ import java.util.zip.ZipOutputStream
  * - `_xime_backup/settings.json`                    设置项（kime_settings，类型保留，剔除设备状态键）
  * - `_xime_backup/prefs/<name>.json`                其他设置文件（[SETTINGS_PREFS]）
  * - `_xime_backup/files/<path>`                     filesDir 下的设置/学习文件（[isFilesEntry]）
- * - `_xime_backup/cells/<name>`                     导入、下载的分类词库（[isCellEntry]），不论是否勾选个人数据
+ * - `_xime_backup/cells/<name>`                     旧版分类词库（本版已下线：导出不再写入，导入静默跳过）
  * - `_xime_backup/clipboard.json`                   剪贴板文字记录（[ClipboardExport] 的 JSON，见 [clipboardBackupItems]），
  *   恢复时合并进剪贴板，已有的不重复；旧版恢复不认识这个条目，会跳过
  * - `_xime_backup/typing_stats.txt`                打字统计（只有数字，[TYPING_STATS_ENTRY]），总会带；恢复时合并进现在的统计，
@@ -47,8 +47,8 @@ object BackupManager {
     /** 设置项 SharedPreferences 文件名（SettingsPreferences.PREFS_NAME，此处避免依赖私有常量）。 */
     internal const val PREFS_NAME_SETTINGS = "kime_settings"
 
-    /** 除 kime_settings 外随备份保存的设置文件（字幕显示、手写公式模式、模型下载源）。 */
-    internal val SETTINGS_PREFS = listOf("caption_mode", "handwriting", "model_download_source")
+    /** 除 kime_settings 外随备份保存的设置文件（手写公式模式、模型下载源）。字幕 prefs 已下线，旧包里的 caption_mode 导入时丢弃。 */
+    internal val SETTINGS_PREFS = listOf("handwriting", "model_download_source")
 
     /**
      * 只带其中几个键的设置文件：clipboard_board 里还存着固定条目（pins），备份只带卡片文字大小、平铺/列表和图片占用上限。
@@ -67,8 +67,25 @@ object BackupManager {
     internal val DEVICE_STATE_KEYS = setOf(
         "deployment_done", "builtin_schemas_merged", "deployment_hash", "rime_assets_version",
         "setup_completed", "installed_market_ids", "stt_online_plugin_id",
-        "clipboard_sync_enabled", "clipboard_sync_plugin_id", "backup_plugin_id"
+        "clipboard_sync_enabled", "clipboard_sync_plugin_id", "backup_plugin_id",
+        "clipboard_sync_pull_interval_s", "clipboard_sync_keep_pulling",
     )
+
+    /**
+     * 精简版已下线能力的偏好键：旧备份恢复时剔除，避免听写/同步/字幕「假开启」。
+     * 另含 [REMOVED_FEATURE_PREFIXES] 前缀匹配。
+     */
+    internal val REMOVED_FEATURE_KEYS = setOf(
+        "stt_online_plugin_id", "stt_enabled", "stt_record", "stt_save_tuning",
+        "clipboard_sync_enabled", "clipboard_sync_plugin_id",
+        "clipboard_sync_pull_interval_s", "clipboard_sync_keep_pulling",
+        "caption_mode", "verification_code_relay", "send_code_to_other_devices",
+    )
+
+    private val REMOVED_FEATURE_PREFIXES = listOf("stt_", "clipboard_sync_", "caption_", "asr_", "ocr_")
+
+    private fun isRemovedFeatureKey(key: String): Boolean =
+        key in REMOVED_FEATURE_KEYS || REMOVED_FEATURE_PREFIXES.any { key.startsWith(it) }
 
     private const val MAX_ARCHIVE_BYTES = 256L * 1024 * 1024
 
@@ -207,9 +224,7 @@ object BackupManager {
                 val relative = file.relativeTo(filesDir).path.replace('\\', '/')
                 if (isFilesEntry(relative, includePersonal)) result += (META_PREFIX + "files/" + relative) to file
             }
-        File(filesDir, CELLS_DIR).listFiles().orEmpty()
-            .filter { it.isFile && isCellEntry(it.name) }
-            .forEach { result += (META_PREFIX + "cells/" + it.name) to it }
+        // 分类词库已下线：本机残留 cell 文件不进新备份；旧备份里的 cells/ 由恢复侧跳过。
         return result.sortedBy { it.first }
     }
 
@@ -235,7 +250,10 @@ object BackupManager {
     internal fun stripDeviceState(json: String): String {
         val root = org.json.JSONObject(json)
         root.keys().asSequence().toList()
-            .filter { it in DEVICE_STATE_KEYS || it.startsWith("device_") || isBottomCalibrationKey(it) }
+            .filter {
+                it in DEVICE_STATE_KEYS || it.startsWith("device_") || isBottomCalibrationKey(it) ||
+                    isRemovedFeatureKey(it)
+            }
             .forEach { root.remove(it) }
         return root.toString()
     }
@@ -271,7 +289,7 @@ object BackupManager {
                 zos.putNextEntry(ZipEntry(name)); zos.write(bytes); zos.closeEntry()
             }
             val manifest = org.json.JSONObject()
-                .put("app", "CyIME")
+                .put("app", "HyPy")
                 .put("format", FORMAT_VERSION)
                 .put("versionName", BuildConfig.VERSION_NAME)
                 .put("versionCode", BuildConfig.VERSION_CODE)
@@ -316,14 +334,14 @@ object BackupManager {
         return java.io.ByteArrayOutputStream().also { writeLocalBackup(context, it, includePersonal, clipboard, typingStats) }.toByteArray()
     }
 
-    /** 从别处（WebDAV）下载的备份包：太大或不是 CyIME 备份时拒绝，和 [readBackup] 同一条规矩。 */
+    /** 从别处（WebDAV）下载的备份包：太大或不是 HyPy 备份时拒绝，和 [readBackup] 同一条规矩。 */
     fun checkDownloadedBackup(bytes: ByteArray): ByteArray {
         require(bytes.size <= MAX_ARCHIVE_BYTES) { "备份文件过大" }
         require(isCyimeBackup(bytes)) { unrecognizedBackupMessage(bytes, downloaded = true) }
         return bytes
     }
 
-    /** 读取用户选择的备份包；不是 CyIME 备份时拒绝，避免把任意 zip 解进 rime 目录。 */
+    /** 读取用户选择的备份包；不是 HyPy 备份时拒绝，避免把任意 zip 解进 rime 目录。 */
     fun readBackup(context: Context, uri: Uri): Result<ByteArray> = runCatching {
         val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
             val buffer = java.io.ByteArrayOutputStream()
@@ -401,7 +419,7 @@ object BackupManager {
             "所选文件是「自定义按键备份」（.cyime-keys.json），请使用下方「自定义按键备份 → 导入按键」恢复"
         PORTABLE_JSON_KIND ->
             "所选文件是「跨端备份（JSON）」，请使用下方「跨端备份（JSON） → 导入 JSON」恢复"
-        else -> if (downloaded) "此文件不是有效的 CyIME 备份" else "所选文件不是 CyIME 备份"
+        else -> if (downloaded) "此文件不是有效的 HyPy 备份" else "所选文件不是 HyPy 备份"
     }
 
     internal fun isCyimeBackup(bytes: ByteArray): Boolean = runCatching {

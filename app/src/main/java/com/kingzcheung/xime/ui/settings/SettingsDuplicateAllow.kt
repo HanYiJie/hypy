@@ -18,8 +18,6 @@ internal object SettingsDuplicateAllow {
     val uncalledComposables: Map<String, String> = mapOf(
         "ClipboardView.kt ClearClipboardConfirmOverlay" to "待删：旧的清空剪贴板确认层，只剩 LayoutGeometryGateTest 在量它，删时连那条一起删",
         "KeyboardLayout.kt CompactKeyboardRowWithConfig" to "待删：旧的紧凑键盘行，只剩单测在用",
-        "CaptionPull.kt NewSegmentPull" to "待删：字幕重做前的「下拉开新段」，只剩单测在用",
-        "CaptionScreen.kt StatusRow" to "待删：字幕重做前的状态行，只剩单测在用",
     )
 
     /** 工具栏按钮共用一个图标：图标 → 理由。 */

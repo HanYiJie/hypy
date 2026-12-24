@@ -132,8 +132,6 @@ internal fun HardwareKeyboardToolbar(
     frostedGlass: com.kingzcheung.xime.settings.FrostedGlassConfig = com.kingzcheung.xime.settings.FrostedGlassConfig(),
     selectedTextColor: Color = contentColor,
     accentColor: Color = contentColor,
-    onVoice: (() -> Unit)? = null,
-    voiceActive: Boolean = false,
     /** 浮窗上的「手写」：打开屏幕上的手写板（能切公式）。null 时不放这个按钮。 */
     onHandwriting: (() -> Unit)? = null,
     /** 「物理键盘 › 工具栏按钮」里关掉的按钮不放。 */
@@ -210,7 +208,6 @@ internal fun HardwareKeyboardToolbar(
         val toolButtons = hardwareToolbarButtons(mapOf(
             HardwareToolbarButton.EMOJI to onEmoji.takeIf { showEmoji },
             HardwareToolbarButton.CLIPBOARD to onClipboard.takeIf { showClipboard },
-            HardwareToolbarButton.VOICE to onVoice,
             HardwareToolbarButton.HANDWRITING to onHandwriting,
             HardwareToolbarButton.SETTINGS to onOpenSettings,
         ))
@@ -457,10 +454,8 @@ internal fun HardwareKeyboardToolbar(
                 symbolButtons(isVertical)
                 // 表情、剪贴板、语音、手写、设置：屏幕键盘工具栏同一张按钮表，名字、图标一样（12-14 查重复实现）
                 toolButtons.forEach { (item, action) ->
-                    val voice = item == HardwareToolbarButton.VOICE
-                    val readyMark = if (voice && !voiceActive && voiceModelReady()) voiceReadyMark(protectedContentColor, accentColor) else null
                     HardwareToolbarAction(item.button.icon, item.button.label, item.tag, protectedContentColor, itemSize,
-                        active = voice && voiceActive, readyMark = readyMark, onClick = { moreExpanded = false; action() })
+                        active = false, onClick = { moreExpanded = false; action() })
                 }
             }
             val handleView: @Composable () -> Unit = {
@@ -734,24 +729,19 @@ internal fun HardwareToolbarAction(
     contentColor: Color,
     size: Dp = 48.dp,
     active: Boolean = false,
-    readyMark: VoiceReadyMark? = null,
     onClick: () -> Unit,
 ) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Box(
         Modifier.size(size).clickable(source, indication = null, role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = description; selected = active
-                if (readyMark != null) stateDescription = VOICE_READY_DESCRIPTION
-            }.testTag(tag),
+            .semantics { contentDescription = description; selected = active }.testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(minOf(34.dp, size)).clip(CircleShape)
             .background(contentColor.copy(alpha = if (active) .22f else if (pressed) .14f else 0f)),
             contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = readyMark?.iconTint ?: contentColor,
-                modifier = Modifier.size(minOf(19.dp, size)).voiceReadyDot(readyMark?.dot))
+            Icon(icon, null, tint = contentColor, modifier = Modifier.size(minOf(19.dp, size)))
         }
     }
 }

@@ -61,8 +61,20 @@ data class ModelManagementUiState(
 ) {
     /** 商店里按分类过滤后的模型列表；已全部退役的条目不再提供下载（已下载的仍在模型管理里可删）。 */
     val filteredModels: List<ModelItemState>
-        get() = models.filter { it.model.downloadableVersions.isNotEmpty() &&
-            (selectedCategory == null || it.model.category == selectedCategory) }
+        get() = models.filter { item ->
+            item.model.downloadableVersions.isNotEmpty() &&
+                (selectedCategory == null || item.model.category == selectedCategory) &&
+                !leanHiddenModel(item.model)
+        }
+}
+
+/** 精简离线版不提供下载的语音 / OCR / 翻译等模型。 */
+private fun leanHiddenModel(model: com.kingzcheung.xime.model.ModelInfo): Boolean {
+    if (model.category == com.kingzcheung.xime.model.ModelCategory.ASR ||
+        model.category == com.kingzcheung.xime.model.ModelCategory.SPEAKER) return true
+    return model.id.startsWith("translate-") ||
+        model.id.startsWith("ocr-") ||
+        model.id == "speaker-campplus-zh"
 }
 
 /** 获取 [modelId] 前要替换的认不出版本的文件 [files]；[version] 为空时装默认版本。 */

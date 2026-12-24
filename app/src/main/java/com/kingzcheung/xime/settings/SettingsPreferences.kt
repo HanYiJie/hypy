@@ -152,31 +152,6 @@ object SettingsPreferences {
     internal const val KEY_DELETE_RECOVERY = "delete_recovery_candidates"
     private const val KEY_UNLEARN_REJECTED_COMMIT = "unlearn_rejected_commit"
     
-    const val KEY_STT_ENABLED = "stt_enabled"
-    const val KEY_STT_ONLINE_PLUGIN_ID = "stt_online_plugin_id"
-    const val KEY_STT_USE_LOCAL = "stt_use_local"
-    const val KEY_STT_ONLINE_CORRECTION = "stt_online_correction"
-    const val KEY_STT_ONLINE_CORRECTION_TIMEOUT_MS = "stt_online_correction_timeout_ms"
-    const val KEY_STT_KEEP_ENGINE_ALIVE = "stt_keep_engine_alive"
-    const val KEY_STT_REFINER_IDLE_MINUTES = "stt_refiner_idle_minutes"
-    const val KEY_STT_ENGINE_IDLE_MINUTES = "stt_engine_idle_minutes"
-    const val KEY_STT_DEBUG_RECORD = "stt_debug_record"
-    const val KEY_STT_WHOLE_SENTENCE = "stt_whole_sentence"
-    const val KEY_STT_AUTO_PUNCTUATION = "stt_auto_punctuation"
-    const val KEY_STT_PUNCTUATION_COMMA = "stt_punctuation_comma"
-    const val KEY_STT_PUNCTUATION_PERIOD = "stt_punctuation_period"
-    const val KEY_STT_PUNCTUATION_QUESTION = "stt_punctuation_question"
-    const val KEY_STT_PUNCTUATION_TRAILING = "stt_punctuation_trailing"
-    const val KEY_STT_PAUSE_SPACE = "stt_pause_space"
-    const val KEY_STT_ARABIC_NUMBERS = "stt_arabic_numbers"
-    const val KEY_STT_CORRECTIONS = "stt_corrections"
-    const val KEY_STT_CORRECTIONS_TEXT = "stt_corrections_text"
-    const val KEY_STT_PILL_RESUME = "stt_pill_resume"
-    const val KEY_STT_REMOTE_TYPING = "stt_remote_typing"
-    const val KEY_STT_OTHER_AUDIO = "stt_other_audio"
-    private const val KEY_STT_MUSIC_MUTED_BY_VOICE = "stt_music_muted_by_voice"
-    private const val KEY_STT_MUSIC_VOLUME_BEFORE_VOICE = "stt_music_volume_before_voice"
-    
     /** 默认主题 ID，可从 xime.yaml 的 style.color_scheme 初始化。 */
     @JvmStatic
     var defaultKeyboardTheme: String = com.kingzcheung.xime.ui.theme.PureBlackTheme.ID
@@ -519,14 +494,11 @@ object SettingsPreferences {
      * 以前只删文件，重新装上时旧的「已启用」又回来了（11-03 平板查到 AI 改写、AI 翻译都是这样）。
      */
     fun forgetUninstalledPlugin(context: Context, pluginId: String, buttonIds: Collection<String>) {
-        if (getSttOnlinePluginId(context) == pluginId) setSttOnlinePluginId(context, "")
         if (getClipboardSyncPluginId(context) == pluginId) setClipboardSyncPluginId(context, "")
         val prefs = getPrefs(context)
         val editor = prefs.edit()
         com.kingzcheung.xime.plugin.core.config.PluginEnablementStore.clear(context, pluginId)
-        // 字幕插件的按钮是内置的 caption：卸载时一起拿掉，再装上时放回菜单「排列」前。
-        val caption = pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID
-        val gone = buttonIds.toSet() + listOfNotNull(com.kingzcheung.xime.ui.caption.CaptionPlugin.BUTTON_ID.takeIf { caption })
+        val gone = buttonIds.toSet()
         for (key in listOf(KEY_TOOLBAR_BUTTONS, KEY_MENU_BUTTONS, KEY_BOTTOM_ROW_BUTTONS, KEY_PLUGIN_BUTTONS_PLACED)) {
             val raw = prefs.getString(key, null) ?: continue
             val ids = raw.split(",").filter { it.isNotEmpty() }
@@ -534,8 +506,6 @@ object SettingsPreferences {
             if (kept.size != ids.size) editor.putString(key, kept.joinToString(","))
         }
         editor.apply()
-        if (caption) com.kingzcheung.xime.ui.caption.CaptionPlugin.sync(context)
-        if (pluginId == com.kingzcheung.xime.transcribe.TranscribePlugin.ID) com.kingzcheung.xime.transcribe.TranscribePlugin.onUninstalled(context)
     }
 
     /** 插件按钮现在在哪：设置里「用法」那一行照这个写。 */
@@ -782,7 +752,9 @@ object SettingsPreferences {
 
     fun candidateCommentContent(context: Context): CandidateCommentContent {
         val stored = getPrefs(context).getString(KEY_CANDIDATE_COMMENT_CONTENT, null)
-        return CandidateCommentContent.entries.firstOrNull { it.name == stored } ?: CandidateCommentContent.PINYIN
+        val value = CandidateCommentContent.entries.firstOrNull { it.name == stored } ?: CandidateCommentContent.PINYIN
+        // 纯离线已去掉释义词典：旧设置里的 GLOSS 退回拼音。
+        return if (value == CandidateCommentContent.GLOSS) CandidateCommentContent.PINYIN else value
     }
 
     fun setCandidateCommentContent(context: Context, content: CandidateCommentContent) {
@@ -1240,8 +1212,6 @@ object SettingsPreferences {
     fun setPluginEnabled(context: Context, pluginId: String, enabled: Boolean) {
         com.kingzcheung.xime.plugin.core.config.PluginEnablementStore.setEnabled(context, pluginId, enabled)
         // 字幕插件：开关一拨，键盘菜单、下拉快捷开关、桌面图标、设置里的字幕跟着出现或收起。
-        if (pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID) com.kingzcheung.xime.ui.caption.CaptionPlugin.sync(context)
-        if (pluginId == com.kingzcheung.xime.transcribe.TranscribePlugin.ID) com.kingzcheung.xime.transcribe.TranscribePlugin.sync(context)
         // 通讯录插件：关掉立刻丢掉内存里的通讯录，打开（已授权）就后台读入。
         if (com.kingzcheung.xime.contacts.ContactSuggestions.isContactsPlugin(pluginId)) {
             val app = context.applicationContext
@@ -1336,256 +1306,6 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_UNLEARN_REJECTED_COMMIT, enabled).apply()
     }
     
-    fun isSttEnabled(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_STT_ENABLED, true)
-    }
-    
-    fun setSttEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_ENABLED, enabled).apply()
-    }
-
-    fun getSttOnlinePluginId(context: Context): String {
-        return getPrefs(context).getString(KEY_STT_ONLINE_PLUGIN_ID, "") ?: ""
-    }
-
-    fun setSttOnlinePluginId(context: Context, pluginId: String) {
-        getPrefs(context).edit().putString(KEY_STT_ONLINE_PLUGIN_ID, pluginId).apply()
-    }
-
-    /** 语音转文本是否使用本地（离线）识别引擎。 */
-    /**
-     * 是否用本地模型识别。默认一律本地；只有在语音页选了在线语音插件并打开「优先使用在线语音」时才不是本地。
-     * 存的值为 false 但没选插件时仍算本地；选的插件被删或停用时由 SpeechRecognitionManager 退回本地模型。
-     */
-    fun isSttUseLocal(context: Context): Boolean {
-        val stored = getPrefs(context).getBoolean(KEY_STT_USE_LOCAL, getSttOnlinePluginId(context).isBlank())
-        return stored || getSttOnlinePluginId(context).isBlank()
-    }
-
-    /** 1.15.7 及以前的「使用本地模型」开关已删掉：关过它的老用户升级后改回本地（只做一次）。 */
-    fun migrateSttUseLocalOnce(context: Context) {
-        val prefs = getPrefs(context)
-        if (prefs.getBoolean("stt_use_local_reset_v1", false)) return
-        prefs.edit().putBoolean(KEY_STT_USE_LOCAL, true).putBoolean("stt_use_local_reset_v1", true).apply()
-    }
-
-    fun setSttUseLocal(context: Context, useLocal: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_USE_LOCAL, useLocal).apply()
-    }
-
-    /** 混合语音（#919）：本地识别定稿后是否调用在线模型做受限文本校正。默认关闭。 */
-    fun isSttOnlineCorrection(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_STT_ONLINE_CORRECTION, false)
-
-    fun setSttOnlineCorrection(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_ONLINE_CORRECTION, enabled).apply()
-    }
-
-    /** 在线文本校正等待预算（毫秒）：默认 600ms，可选 200 / 600 / 1000ms。 */
-    fun getSttOnlineCorrectionTimeoutMs(context: Context): Int {
-        val raw = getPrefs(context).getInt(
-            KEY_STT_ONLINE_CORRECTION_TIMEOUT_MS,
-            com.kingzcheung.xime.speech.VoiceTextCorrectionApi.DEFAULT_TIMEOUT_MS,
-        )
-        return if (raw <= 0) com.kingzcheung.xime.speech.VoiceTextCorrectionApi.DEFAULT_TIMEOUT_MS
-        else com.kingzcheung.xime.speech.VoiceTextCorrectionApi.clampTimeoutMs(raw)
-    }
-
-    fun setSttOnlineCorrectionTimeoutMs(context: Context, timeoutMs: Int) {
-        val clamped = com.kingzcheung.xime.speech.VoiceTextCorrectionApi.clampTimeoutMs(timeoutMs)
-        getPrefs(context).edit().putInt(KEY_STT_ONLINE_CORRECTION_TIMEOUT_MS, clamped).apply()
-    }
-
-    /**
-     * 语音结束后是否保持识别引擎常驻（不随会话结束销毁）。
-     * 开启后闲置一段时间再使用无需重新加载引擎，"开始聆听"响应快。
-     * 仅本地（离线）模式生效：模型本就常驻 :asr 进程，保留 wrapper 代价极小；
-     * 在线插件常驻需保持 WebSocket 长连接（耗电、占用服务端资源），不提供常驻。
-     */
-    fun isSttKeepEngineAlive(context: Context): Boolean {
-        return isSttUseLocal(context) && getSttEngineIdleMinutes(context) == 0
-    }
-
-    /** 旧开关：开 = 两级都永不释放；关 = 恢复原来的 1 分钟空闲释放。 */
-    fun setSttKeepEngineAlive(context: Context, enabled: Boolean) {
-        val minutes = if (enabled) 0 else 1
-        getPrefs(context).edit().putBoolean(KEY_STT_KEEP_ENGINE_ALIVE, enabled)
-            .putInt(KEY_STT_REFINER_IDLE_MINUTES, minutes).putInt(KEY_STT_ENGINE_IDLE_MINUTES, minutes).apply()
-    }
-
-    /**
-     * 语音内存阶梯（0 = 永不释放）：空闲这么多分钟后只卸掉 SenseVoice 第二遍，保留 Paraformer。
-     * 没设过时沿用旧“保持常驻”开关的效果，升级后行为不变。
-     */
-    fun getSttRefinerIdleMinutes(context: Context): Int {
-        val prefs = getPrefs(context)
-        return prefs.getInt(KEY_STT_REFINER_IDLE_MINUTES, if (prefs.getBoolean(KEY_STT_KEEP_ENGINE_ALIVE, false)) 0 else 1)
-    }
-
-    /** 空闲这么多分钟后释放全部语音模型（0 = 常驻）。 */
-    fun getSttEngineIdleMinutes(context: Context): Int {
-        val prefs = getPrefs(context)
-        return prefs.getInt(KEY_STT_ENGINE_IDLE_MINUTES, if (prefs.getBoolean(KEY_STT_KEEP_ENGINE_ALIVE, false)) 0 else 1)
-    }
-
-    fun setSttIdleLadder(context: Context, refinerMinutes: Int, engineMinutes: Int) {
-        getPrefs(context).edit().putInt(KEY_STT_REFINER_IDLE_MINUTES, refinerMinutes.coerceAtLeast(0))
-            .putInt(KEY_STT_ENGINE_IDLE_MINUTES, engineMinutes.coerceAtLeast(0))
-            .putBoolean(KEY_STT_KEEP_ENGINE_ALIVE, engineMinutes == 0).apply()
-    }
-
-    /** 是否把本地语音识别收到的录音与识别过程保存到应用自己的 speech_tuning 目录，供电脑回放调优。 */
-    fun isSttDebugRecord(context: Context): Boolean {
-        // 开发者工具：公开包即使以前打开过也不再录。
-        if (!com.kingzcheung.xime.BuildConfig.DEV_TOOLS && !com.kingzcheung.xime.BuildConfig.DEBUG) return false
-        return getPrefs(context).getBoolean(KEY_STT_DEBUG_RECORD, false)
-    }
-
-    fun setSttDebugRecord(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_DEBUG_RECORD, enabled).apply()
-    }
-
-    /**
-     * 整句定稿：在真停顿或结束时校正一整句，结束时整段重识别。默认开：平板实测说完 30 秒的话
-     * 约 1.2–1.4 秒出定稿（2026-10-30，SenseVoice / X-ASR，sherpa-onnx 1.13.8 两线程）。
-     */
-    /** 整句定稿：调度器把 X-ASR 排为最后一步时必须开（X-ASR 只在这条路上用）；否则照旧（默认开，带模型标点）。 */
-    fun isSttWholeSentence(context: Context): Boolean {
-        // 先看开关：说话中每出一次预览都会问到这里，查调度表要逐个看模型文件在不在，只在关掉时才查。
-        if (getPrefs(context).getBoolean(KEY_STT_WHOLE_SENTENCE, true)) return true
-        return getSttWholeFinalizer(context) == com.kingzcheung.xime.speech.SpeechModelCatalog.XASR
-    }
-
-    /** 同上，定稿模型已经查过时用它（[getSttWholeFinalizer] 要查调度表、看模型文件，一次开始说话只查一遍）。 */
-    fun isSttWholeSentence(context: Context, finalizer: String): Boolean =
-        getPrefs(context).getBoolean(KEY_STT_WHOLE_SENTENCE, true) || finalizer == com.kingzcheung.xime.speech.SpeechModelCatalog.XASR
-
-    fun setSttWholeSentence(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_WHOLE_SENTENCE, enabled).apply()
-    }
-
-    /** 整句定稿用哪个模型：调度器按已下载的模型和实测定（[com.kingzcheung.xime.speech.AsrModelManager.plannedFinalizer]），不再手选。 */
-    fun getSttWholeFinalizer(context: Context): String =
-        runCatching { com.kingzcheung.xime.speech.AsrModelManager(context).plannedFinalizer() }
-            .getOrDefault(com.kingzcheung.xime.speech.SpeechModelSelection.DEFAULT_WHOLE_FINALIZER)
-
-
-    /**
-     * 语音自动加标点：保留识别结果自带的标点（本地整句定稿的模型标点，以及内置在线接口返回的原文标点）。
-     * 默认关，和 1.15.0 以前一样：标点变成空格，只有口述「逗号」「句号」「问号」「感叹号」出标点。
-     * 1.15.0–1.15.21 把标点绑在整句定稿上、又默认开，用户没法只去掉标点（2026-10-31 用户：「不要改我的习惯」）。
-     */
-    fun isSttAutoPunctuation(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_STT_AUTO_PUNCTUATION, false)
-    }
-
-    fun setSttAutoPunctuation(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_AUTO_PUNCTUATION, enabled).apply()
-    }
-
-    /** 自动加标点开着时逐项选留哪些模型标点；默认全留（打开自动加标点就和原来一样带全部标点）。 */
-    fun isSttPunctuationComma(context: Context) = getPrefs(context).getBoolean(KEY_STT_PUNCTUATION_COMMA, true)
-    fun setSttPunctuationComma(context: Context, enabled: Boolean) =
-        getPrefs(context).edit().putBoolean(KEY_STT_PUNCTUATION_COMMA, enabled).apply()
-    fun isSttPunctuationPeriod(context: Context) = getPrefs(context).getBoolean(KEY_STT_PUNCTUATION_PERIOD, true)
-    fun setSttPunctuationPeriod(context: Context, enabled: Boolean) =
-        getPrefs(context).edit().putBoolean(KEY_STT_PUNCTUATION_PERIOD, enabled).apply()
-    fun isSttPunctuationQuestion(context: Context) = getPrefs(context).getBoolean(KEY_STT_PUNCTUATION_QUESTION, true)
-    fun setSttPunctuationQuestion(context: Context, enabled: Boolean) =
-        getPrefs(context).edit().putBoolean(KEY_STT_PUNCTUATION_QUESTION, enabled).apply()
-    /** 整段话最后的标点；默认留（2026-10-31 用户反馈：想要中间有标点、末尾不带）。 */
-    fun isSttPunctuationTrailing(context: Context) = getPrefs(context).getBoolean(KEY_STT_PUNCTUATION_TRAILING, true)
-    fun setSttPunctuationTrailing(context: Context, enabled: Boolean) =
-        getPrefs(context).edit().putBoolean(KEY_STT_PUNCTUATION_TRAILING, enabled).apply()
-
-    /**
-     * 停顿处加空格：说话停顿、或去掉的标点处留一个空格。默认开，和以前一样；关掉后中文里不加空格，英文单词之间照常空格
-     * （2026-11-18 用户：不想要任何空格，现在没法设置）。
-     */
-    fun isSttPauseSpace(context: Context) = getPrefs(context).getBoolean(KEY_STT_PAUSE_SPACE, true)
-    fun setSttPauseSpace(context: Context, enabled: Boolean) =
-        getPrefs(context).edit().putBoolean(KEY_STT_PAUSE_SPACE, enabled).apply()
-
-    /**
-     * 数字转阿拉伯数字：中文语音结果里读出来的数字写成 325、3.5、50%(VoiceNumbers)。
-     * 别人提的需求(2026-11-04)，默认关；只是一次文字扫描，没有可测的性能开销，不登记。
-     */
-    fun isSttArabicNumbers(context: Context) = getPrefs(context).getBoolean(KEY_STT_ARABIC_NUMBERS, false)
-    fun setSttArabicNumbers(context: Context, enabled: Boolean) =
-        getPrefs(context).edit().putBoolean(KEY_STT_ARABIC_NUMBERS, enabled).apply()
-
-    /**
-     * 语音纠错：语音结果上屏前把用户列的错词换成正词(VoiceCorrections)。
-     * 别人提的需求(2026-11-04)，默认关；只是一次文字扫描，没有可测的性能开销，不登记。词表随设置一起备份。
-     */
-    fun isSttCorrections(context: Context) = getPrefs(context).getBoolean(KEY_STT_CORRECTIONS, false)
-    fun setSttCorrections(context: Context, enabled: Boolean) =
-        getPrefs(context).edit().putBoolean(KEY_STT_CORRECTIONS, enabled).apply()
-    fun getSttCorrectionsText(context: Context): String = getPrefs(context).getString(KEY_STT_CORRECTIONS_TEXT, "").orEmpty()
-    fun setSttCorrectionsText(context: Context, text: String) =
-        getPrefs(context).edit().putString(KEY_STT_CORRECTIONS_TEXT, text).apply()
-
-    /**
-     * 开车连续语音：语音悬浮条听写时发出消息或离开输入框，回到同一应用的输入框自动接着听。
-     * 别人提的需求，默认关（用户 10-30 规则）；见 VoicePillResume。
-     */
-    /** 「用蓝牙耳机的麦克风」（#309）：默认关，用手机麦克风。 */
-    const val KEY_STT_BLUETOOTH_MIC = "stt_bluetooth_mic"
-    fun isSttBluetoothMic(context: Context): Boolean = getPrefs(context).getBoolean(KEY_STT_BLUETOOTH_MIC, false)
-    fun setSttBluetoothMic(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_BLUETOOTH_MIC, enabled).apply()
-    }
-
-    fun isSttPillResume(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_STT_PILL_RESUME, false)
-    }
-
-    fun setSttPillResume(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_PILL_RESUME, enabled).apply()
-    }
-
-    /**
-     * 隔空输入（用户 2026-11-02 要的，参照微信输入法）：说完的话经剪贴板同步的连接发到电脑光标处，
-     * 手机输入框只做预览不上屏。默认关；见 RemoteTyping。
-     */
-    fun isSttRemoteTyping(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_STT_REMOTE_TYPING, false)
-    }
-
-    fun setSttRemoteTyping(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_STT_REMOTE_TYPING, enabled).apply()
-    }
-
-    /**
-     * 屏蔽外放音（用户 2026-11-04 要的，参照他截图的「压低音量 / 暂停播放 / 不屏蔽」，默认压低音量）：
-     * 语音开麦时把正在放的音乐、视频压低或暂停，关麦恢复。开关麦各一次系统调用，没有可测的性能开销，不登记；见 VoiceAudioFocus。
-     */
-    fun getSttOtherAudio(context: Context): com.kingzcheung.xime.speech.VoiceOtherAudio =
-        com.kingzcheung.xime.speech.VoiceOtherAudio.fromId(getPrefs(context).getString(KEY_STT_OTHER_AUDIO, null))
-
-    fun setSttOtherAudio(context: Context, mode: com.kingzcheung.xime.speech.VoiceOtherAudio) {
-        getPrefs(context).edit().putString(KEY_STT_OTHER_AUDIO, mode.id).apply()
-    }
-
-    /** VoiceAudioFocus 退回静音媒体音量时记下，进程中途结束也能在下次补回声音。 */
-    internal fun isSttMusicMutedByVoice(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_STT_MUSIC_MUTED_BY_VOICE, false)
-
-    internal fun setSttMusicMutedByVoice(context: Context, muted: Boolean) {
-        // 记“静了”要立刻落盘，进程随后被杀也能补回；清除可以慢一点，残留只会多解一次静音。
-        val editor = getPrefs(context).edit().putBoolean(KEY_STT_MUSIC_MUTED_BY_VOICE, muted)
-        if (muted) editor.commit() else editor.apply()
-    }
-
-    /** VoiceAudioFocus 压低媒体音量时记下原音量（-1 表示没压），用途同上。 */
-    internal fun getSttMusicVolumeBeforeVoice(context: Context): Int =
-        getPrefs(context).getInt(KEY_STT_MUSIC_VOLUME_BEFORE_VOICE, -1)
-
-    internal fun setSttMusicVolumeBeforeVoice(context: Context, volume: Int) {
-        val editor = getPrefs(context).edit().putInt(KEY_STT_MUSIC_VOLUME_BEFORE_VOICE, volume)
-        if (volume >= 0) editor.commit() else editor.apply()
-    }
-
     // ---- 插件网络授权（per plugin per host） ----
 
     /** 插件已获用户授权的域名集合。 */

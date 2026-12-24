@@ -137,7 +137,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     CtrlEnterSend.canTeachSend(options, type) && service.isInputViewShown &&
                     service.keyboardViewModel.keyboardState.value.isFullKeyboard &&
                     (service.keyboardViewModel.page.value as? KeyboardPage.Main)?.type == MainType.FULL &&
-                    !service.keyboardViewModel.candidatePageExpanded.value && !service.uiState.value.isVoiceMode &&
+                    !service.keyboardViewModel.candidatePageExpanded.value &&
                     !service.uiState.value.inputTarget.isInternal && !service.isSecretEditor()) {
                     sendShortcutGuide(used = false, messageField = CtrlEnterSend.messageField(options, type))
                 }
@@ -1749,7 +1749,6 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
         // A language key does not edit text. Keep an outstanding voice final while the
         // language observer decides whether this is the same native/English pair.
-        if (key != "ime_switch") service.voiceRecognitionHandler.abandonPendingOnManualInput()
         if (service.uiState.value.toolPanelInputFocused) {
             val candState = service.candidateState.value
             val hasComposing = candState.isComposing || candState.inputText.isNotEmpty()
@@ -3512,7 +3511,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     private fun characterAboutToBeDeleted(): Pair<String, String>? {
         val state = service.uiState.value
         // QQ 聊天框、浏览器搜索框带 NO_SUGGESTIONS：只拦密码框与终端（isSecretEditor），与英文补全及联想口径一致。
-        if (state.isAsciiMode || !service.isChineseMode || state.isVoiceMode || state.isCompact ||
+        if (state.isAsciiMode || !service.isChineseMode || state.isCompact ||
             state.inputTarget.isInternal || service.isSecretEditor() ||
             service.traditionalChineseOutput()) return null
         val ic = service.currentInputConnection ?: return null

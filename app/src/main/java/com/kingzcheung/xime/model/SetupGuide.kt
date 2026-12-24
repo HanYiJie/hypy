@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.model
 
+
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -24,8 +25,6 @@ import com.kingzcheung.xime.settings.PerformanceProfile
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.SpellingPatches
-import com.kingzcheung.xime.speech.AsrModelManager
-import com.kingzcheung.xime.speech.SpeechModelSelection
 import com.kingzcheung.xime.util.FileLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,8 +67,6 @@ object SetupGuide {
         }.map { it.id }.toSet()
         val connectivity = runCatching { context.getSystemService(ConnectivityManager::class.java) }.getOrNull()
         val network = runCatching { connectivity?.activeNetwork?.let { connectivity.getNetworkCapabilities(it) } }.getOrNull()
-        val manager = AsrModelManager(context)
-        val chinese = runCatching { manager.getSelectedModelId(InputLanguage.CHINESE) }.getOrNull()
         val currentSchema = SettingsPreferences.getCurrentSchema(context)
         val profile = runCatching { InputProfiles.current(currentSchema) }.getOrNull()
         val t9Layout = profile?.layout?.kind == LayoutKind.T9
@@ -87,7 +84,7 @@ object SetupGuide {
         val keyboard = when {
             chineseLayout == null -> KeyboardWay.KEEP
             chineseLayout.kind == LayoutKind.T9 -> KeyboardWay.T9
-            chineseLayout.id == InputLayout.MERGED14.id -> KeyboardWay.K14
+            chineseLayout.id == InputLayout.MERGED14.id -> KeyboardWay.KEEP
             chineseLayout.kind == LayoutKind.ALPHABETIC -> KeyboardWay.QWERTY
             else -> KeyboardWay.KEEP
         }
@@ -112,11 +109,10 @@ object SetupGuide {
             online = network != null,
             metered = network != null && !network.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
             japanese = InputLanguage.JAPANESE in LanguagePreferences.enabled(context) || Locale.getDefault().language == "ja",
-            sttEnabled = SettingsPreferences.isSttEnabled(context),
-            streamingVoice = chinese != null && SpeechModelSelection.hasCorrection(chinese),
+            sttEnabled = false,
+            streamingVoice = false,
             usesT9 = t9Layout || t9Download,
-            usesCaption = com.kingzcheung.xime.BuildConfig.ELDER ||
-                runCatching { com.kingzcheung.xime.ui.caption.CaptionLauncherIcon.isEnabled(context) }.getOrDefault(false),
+            usesCaption = false,
             installed = installed,
             sentenceModelRequired = SentenceModelGuarantee.required(),
             inPackage = inPackage,
@@ -197,11 +193,6 @@ object SetupGuide {
         hideDoublePinyin: Boolean = SetupGuidePlanner.HIDE_OTHER_DOUBLE_PINYIN_BY_DEFAULT): Result {
         val app = context.applicationContext
         val facts = readFacts(app)
-        val manager = AsrModelManager(app)
-        SettingsPreferences.setSttEnabled(app, plan.sttEnabled)
-        plan.voiceMode?.let { mode ->
-            listOf(InputLanguage.CHINESE, InputLanguage.ENGLISH).forEach { runCatching { manager.setModel(mode, it) } }
-        }
         val keepIds = plan.keep.map { it.id }.toSet()
         // 不在方案里的首次默认模型不再自动下载。
         SetupGuidePlanner.managedIds.filter { it !in keepIds }.forEach { DefaultModelInstaller.markHandled(app, it) }
@@ -236,12 +227,6 @@ object SetupGuide {
             }
         }
         SettingsPreferences.getPrefsPublic(app).edit().putBoolean(KEY_MEMORY_SAVER, plan.answers.memorySaver).apply()
-        // 有内存焦虑：语音空闲很快卸掉。和「性能与省电」改滑条写同一处；已经一样就不写，不把“自动”改成“自定义”。
-        plan.voiceIdleMinutes?.let { minutes ->
-            val now = PerformanceProfile.read(app)
-            if (now.speechEngineIdleMinutes != minutes || now.speechRefinerIdleMinutes != minutes)
-                PerformanceProfile.applyCustom(app, now.copy(speechRefinerIdleMinutes = minutes, speechEngineIdleMinutes = minutes))
-        }
         // 另外选了要关的功能：和设置页、「性能与省电」写同一个值（PerformanceCosts.set）。
         plan.turnOff.forEach { extra ->
             PerformanceCosts.Item.byId(extra.id)?.let { runCatching { PerformanceCosts.set(app, it, false) } }
@@ -277,7 +262,7 @@ object SetupGuide {
         val keys = KeyboardInputPreferences.read(context)
         return SetupMoreFacts(
             current = readMoreChoices(context, keys),
-            sttEnabled = SettingsPreferences.isSttEnabled(context),
+            sttEnabled = false,
             predictionEnabled = SettingsPreferences.isSmartPredictionEnabled(context),
             reverseSwipe = keys.reverseSymbolSwipe,
             candidateSp = SettingsPreferences.getCandidateTextSize(context),
@@ -307,7 +292,7 @@ object SetupGuide {
             textSize = SetupMore.textSizeOf(SettingsPreferences.getCandidateTextSize(context), keys.keyTextScale),
             feedback = SetupMore.feedbackOf(SettingsPreferences.isSoundEnabled(context), SettingsPreferences.isVibrationEnabled(context)),
             glass = glass,
-            autoPunctuation = SettingsPreferences.isSttAutoPunctuation(context),
+            autoPunctuation = false,
             // 存着的角标方式（12-18 每个键盘单独存，这题照中文 26 键那一份显示）。
             corner = com.kingzcheung.xime.ui.keyboard.CornerInputChoice.of(keys),
             reverseSwipe = keys.reverseSymbolSwipe,
@@ -358,7 +343,6 @@ object SetupGuide {
         if (to.glass != from.glass) com.kingzcheung.xime.settings.FrostedGlassPreferences.let { glass ->
             glass.saveProfiles(app, glass.readProfiles(app).withEnabled(to.glass))
         }
-        if (to.autoPunctuation != from.autoPunctuation) SettingsPreferences.setSttAutoPunctuation(app, to.autoPunctuation)
         val changes = SetupMore.changes(from, to)
         if (changes.isNotEmpty()) FileLogger.i("SetupGuide", "更多配置：$from → $to")
         return changes
@@ -449,15 +433,7 @@ object SetupGuide {
             if (switchTo in engine.getAvailableSchemas()) engine.switchSchema(switchTo)
         }
 
-        input.captionIcon?.let { on ->
-            // 字幕是插件（11-05）：要用就先从随包目录装上（不联网），入口才出现；不用只关图标，插件不动。
-            if (on && !com.kingzcheung.xime.ui.caption.CaptionPlugin.install(app)) {
-                failed += "「字幕」插件安装失败。请前往“设置 → 扩展 → 插件”重新安装。"
-                return@let
-            }
-            runCatching { withContext(Dispatchers.Main) { com.kingzcheung.xime.ui.caption.CaptionLauncherIcon.setEnabled(app, on) } }
-                .onFailure { failed += "桌面「字幕」图标没改成，可以在 设置 → 扩展 → 插件 → 字幕 里开关。" }
-        }
+        // 字幕已下线：忽略引导里的 captionIcon 开关。
         return failed
     }
 }

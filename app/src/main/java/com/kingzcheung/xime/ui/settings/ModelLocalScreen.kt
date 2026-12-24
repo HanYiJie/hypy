@@ -98,7 +98,7 @@ fun ModelLocalContent(
         AlertDialog(
             onDismissRequest = { pendingUnknownDelete = null },
             title = { Text("删除文件") },
-            text = { Text("删除 ${item.unknownFiles.joinToString("、")}？它不是 CyIME 认得的版本，删除后不能恢复。") },
+            text = { Text("删除 ${item.unknownFiles.joinToString("、")}？它不是 HyPy 认得的版本，删除后不能恢复。") },
             confirmButton = {
                 TextButton(modifier = Modifier.testTag("model-unknown-delete-confirm"), onClick = {
                     pendingUnknownDelete = null
@@ -134,10 +134,7 @@ fun ModelLocalContent(
         // 目录里认不出版本的同名文件也列出来，能删（11-28：以前不显示，删也删不掉）。两档词组模型同名，只列一次。
         val unknownItems = uiState.models.filter { it.unknownFiles.isNotEmpty() }.distinctBy { it.unknownFiles }
         // 带模型的安装包内置拍照识别模型（没有删除按钮）；轻量版下载后和其他模型一样列在下面。
-        val builtinOcr = remember(localModels) {
-            com.kingzcheung.xime.ocr.OcrModelFiles.bundled(context) &&
-                localModels.none { it.model.id == com.kingzcheung.xime.model.BuiltinModelCatalog.OCR_MODEL }
-        }
+        val builtinOcr = false
         // 三段都用设置页统一的分组样式：标题 + 一个圆角面板，行样式一致，说明文字只放在所属分组里。
         val listState = rememberLazyListState()
         LazyColumn(

@@ -67,17 +67,24 @@ class ToolbarButtonItemTest {
         assertEquals(ToolbarButton.EMOJI, (item as ToolbarButtonItem.Builtin).button)
     }
     @Test fun legacyPinnedShortcutMergesWithoutDroppingPlugins() {
-        assertEquals(listOf("voice", "clipboard", "edit", "com.test.ai_reply"),
+        // voice/ocr 等已下线：旧 id 直接丢掉；quick_phrase→剪贴板，copy→编辑
+        assertEquals(listOf("clipboard", "edit", "com.test.ai_reply"),
             ToolbarButton.normalizeIds(listOf("voice", "quick_phrase", "copy", "clipboard", "com.test.ai_reply")))
     }
 
     /** 全选、复制、粘贴、段首、段尾已移除：放过它们的位置换成一个“编辑”，已有“编辑”时不重复。 */
     @Test fun removedEditingShortcutsBecomeOneEditEntry() {
-        assertEquals(listOf("schema", "edit", "voice"),
+        assertEquals(listOf("schema", "edit"),
             ToolbarButton.normalizeIds(listOf("schema", "copy", "paste", "voice", "home")))
         assertEquals(listOf("edit", "emoji"),
             ToolbarButton.normalizeIds(listOf("edit", "emoji", "select_all", "end")))
         assertNull(ToolbarButton.fromId("copy"))
+        assertNull(ToolbarButton.fromId("voice"))
+    }
+
+    @Test fun removedLeanActionsAreDropped() {
+        assertEquals(listOf("clipboard", "settings"),
+            ToolbarButton.normalizeIds(listOf("ocr", "clipboard", "caption", "transcribe", "document_ocr", "settings")))
     }
 
 }

@@ -232,11 +232,10 @@ internal object WordCompletion {
     fun isInstalled(context: Context, language: LetterLanguage): Boolean =
         file(context, language)?.let { it.isFile && it.length() > 0 } ?: true
 
-    /** 在后台下载词表；已在下载或已装好时什么都不做。 */
+    /** 词表应由离线语言包导入；此处不联网，仅在已装时无操作。 */
     fun download(context: Context, language: LetterLanguage) {
         if (isInstalled(context, language)) return
-        val model = com.kingzcheung.xime.model.ModelManager.getModel(language.wordsModel ?: return) ?: return
-        com.kingzcheung.xime.model.ModelManager.downloadModelInBackground(context.applicationContext, model)
+        // 未导入语言包时保持空词表；提示在语言设置页。
     }
 
     /** [correct] 开着时（「拼错时给正确的词」），打的不是词就把改对的词和补全词一起排（[WordLexicon.completeAndCorrect]）。 */

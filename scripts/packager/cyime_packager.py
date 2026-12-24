@@ -954,6 +954,8 @@ class Packager(ad.Delivery):
             args.append("-PcyimeIgnoreAssets=" + ":".join(f"cell_{i}.dict.yaml" for i in self.p.exclude_dicts))
         if self.p.audience == "elder":
             args.append("-PelderEdition=true")
+        if self.p.audience == "lean":
+            args.append("-PcyimeLean=true")
         if self.p.dev_tools:
             if self.p.audience or self.p.publish:
                 raise DeliveryError("开发者功能（手写训练）只能出现在“装到我的设备”，老人包、朋友包和公开版都不带。")
@@ -1475,7 +1477,7 @@ def main(argv=None) -> int:
                    help="只放这些离线模型（可重复，ID 见 info 的 offline）；不写则放全部")
     b.add_argument("--t9-model", help="九键词组模型：模型目录里的文件名、完整路径、@best_private／@best_public，或 none")
     b.add_argument("--t9-rerank", help="全布局神经 KV 重排模型：目录或 .onnx 路径、@best_public／@best_max／@best_lite，或 none")
-    b.add_argument("--audience", choices=["elder", "friend"], help="按老人包／朋友包要求构建并检查（一般由预设给出）")
+    b.add_argument("--audience", choices=["elder", "friend", "lean"], help="按老人包／朋友包／精简离线包要求构建并检查（一般由预设给出）")
     b.add_argument("--exclude-dict", dest="exclude_dicts", action="append", default=[], metavar="ID",
                    help="去掉某个内置词库（可重复），ID 见 info")
     b.add_argument("--no-install", action="store_true", help="只出包，不安装")

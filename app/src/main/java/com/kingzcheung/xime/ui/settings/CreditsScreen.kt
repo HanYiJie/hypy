@@ -42,8 +42,7 @@ object Credits {
         "输入引擎" to listOf(
             CreditItem("Rime(librime)", "佛振及 Rime 社区", "输入引擎", "BSD-3-Clause", "https://github.com/rime/librime"),
             CreditItem("OpenCC", "BYVoid", "简繁转换", "Apache-2.0", "https://github.com/BYVoid/OpenCC"),
-            CreditItem("sherpa-onnx", "k2-fsa", "本地语音识别", "Apache-2.0", "https://github.com/k2-fsa/sherpa-onnx"),
-            CreditItem("ONNX Runtime", "Microsoft", "手写、识字的模型推理", "MIT",
+                        CreditItem("ONNX Runtime", "Microsoft", "手写、识字的模型推理", "MIT",
                 "https://github.com/microsoft/onnxruntime"),
             CreditItem("azooKey", "Miwa / Ensan", "日语假名汉字转换", "MIT",
                 "https://github.com/azooKey/AzooKeyKanaKanjiConverter"),
@@ -67,14 +66,7 @@ object Credits {
                 "https://github.com/skywind3000/ECDICT"),
         ),
         "模型" to listOf(
-            CreditItem("SenseVoice", "阿里巴巴 FunAudioLLM", "语音识别", "FunASR 模型许可",
-                "https://github.com/FunAudioLLM/SenseVoice"),
-            CreditItem("Paraformer", "阿里巴巴达摩院 FunASR", "边说边出字的语音识别", "Apache-2.0",
-                "https://github.com/modelscope/FunASR"),
-            CreditItem("3D-Speaker CAM++", "阿里巴巴 3D-Speaker", "字幕区分说话人", "Apache-2.0",
-                "https://github.com/modelscope/3D-Speaker"),
-            CreditItem("PP-OCRv5", "PaddlePaddle；RapidAI", "拍照识字", "Apache-2.0", "https://github.com/PaddlePaddle/PaddleOCR"),
-            CreditItem("ochwpro", "bikeand(ModelScope)", "中文手写识别",
+                                                            CreditItem("ochwpro", "bikeand(ModelScope)", "中文手写识别",
                 "MIT", "https://www.modelscope.cn/models/bikeand/ochwpro"),
             CreditItem("Firefox 翻译模型", "Mozilla", "离线翻译（中英互译）", "MPL-2.0", "https://github.com/mozilla/translations"),
         ),
@@ -87,7 +79,7 @@ object Credits {
             CreditItem("小鹤双拼", "小鹤音形", "小鹤双拼键位", null, "https://flypy.cc/"),
         ),
         "开发基础" to listOf(
-            CreditItem("Xime", "", "CyIME 基于它开发", "GPL-3.0", "https://github.com/ximeiorg/Xime"),
+            CreditItem("Xime", "", "HyPy 基于开源 Xime / CyIME 裁剪", "GPL-3.0", "https://github.com/ximeiorg/Xime"),
         ),
     )
 }

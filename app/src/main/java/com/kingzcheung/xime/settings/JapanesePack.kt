@@ -54,6 +54,7 @@ object JapanesePack {
         File(ModelStorage.getModelDir(context, BuiltinModelCatalog.JAPANESE_ENGINE), LIBRARY)
 
     fun engineReady(context: Context): Boolean = engineBundled(context) || engineModel() == null ||
+        downloadedLibrary(context).isFile ||
         ModelManager.isModelDownloaded(context, BuiltinModelCatalog.JAPANESE_ENGINE)
 
     fun dictionaryReady(context: Context): Boolean = dictionaryBundled(context) || dictionaryUnpacked(context)
@@ -63,22 +64,11 @@ object JapanesePack {
         !dictionaryUnpacked(context) &&
             (dictionaryBundled(context) || ModelManager.isModelDownloaded(context, BuiltinModelCatalog.JAPANESE_DICTIONARY))
 
-    /** 日语手写模板（1.16 起轻量版也不带，[com.kingzcheung.xime.handwriting.HandwritingAssets]）。 */
-    private fun handwritingReady(context: Context): Boolean =
-        com.kingzcheung.xime.handwriting.HandwritingAssets.bundled(context, "kana_default_och.bin") ||
-            ModelManager.isModelDownloaded(context, BuiltinModelCatalog.JAPANESE_HANDWRITING)
+    /** 日语能转换即可（纯离线裁剪不带日语手写）。 */
+    fun ready(context: Context): Boolean = engineReady(context) && dictionaryReady(context)
 
-    /** 日语能转换、能手写了（或这台手机本来就只能显示罗马字）。 */
-    fun ready(context: Context): Boolean = engineReady(context) && dictionaryReady(context) && handwritingReady(context)
-
-    /** 还要下载的模型；词库下载了还没解开的不算（[installDictionary] 会解）。 */
-    fun missing(context: Context): List<ModelInfo> = listOfNotNull(
-        engineModel()?.takeUnless { engineReady(context) },
-        ModelManager.getModel(BuiltinModelCatalog.JAPANESE_DICTIONARY)?.takeUnless {
-            dictionaryReady(context) || ModelManager.isModelDownloaded(context, it)
-        },
-        ModelManager.getModel(BuiltinModelCatalog.JAPANESE_HANDWRITING)?.takeUnless { handwritingReady(context) },
-    )
+    /** 日语改为离线语言包导入，不再自动下载。 */
+    fun missing(context: Context): List<ModelInfo> = emptyList()
 
     /** 要下载的字节数，按下载的大小算（引擎是压缩包，按目录里写的压缩后大小）。 */
     fun downloadBytes(models: List<ModelInfo>): Long = models.sumOf { downloadBytes(it) }
@@ -97,6 +87,7 @@ object JapanesePack {
         val app = context.applicationContext ?: context
         scope.launch {
             runCatching { installDictionary(app) }.onFailure { FileLogger.e(TAG, "日语词库解压失败", it) }
+            // 纯离线：只解包随装词库，不下载。
             val models = missing(app)
             if (models.isEmpty()) return@launch
             DefaultModelInstaller.requestGuided(app, models.map { it.id }.toSet(), allowMetered = false)

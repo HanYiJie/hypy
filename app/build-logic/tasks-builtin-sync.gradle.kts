@@ -1,11 +1,11 @@
-// Both editions ship the same reviewed Windows transport, generated from its source.
-val prepareBuiltinClipboardSync by tasks.registering(Zip::class) {
-    from(rootProject.file("plugins/cyime-windows-sync")) {
-        include("manifest.yaml", "main.lua")
+// 剪贴板同步插件已删除；保留空任务以免旧脚本依赖 preBuild 名称时报错。
+val prepareBuiltinClipboardSync by tasks.registering {
+    val out = layout.buildDirectory.dir("generated/builtin-sync-assets/builtin-plugins")
+    outputs.dir(out)
+    doLast {
+        val dir = out.get().asFile
+        dir.mkdirs()
+        // 不生成 windows-clipboard.xipk
     }
-    archiveFileName.set("windows-clipboard.xipk")
-    destinationDirectory.set(layout.buildDirectory.dir("generated/builtin-sync-assets/builtin-plugins"))
-    isPreserveFileTimestamps = false
-    isReproducibleFileOrder = true
 }
 tasks.named("preBuild").configure { dependsOn(prepareBuiltinClipboardSync) }

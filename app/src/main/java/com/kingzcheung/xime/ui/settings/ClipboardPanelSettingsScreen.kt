@@ -105,15 +105,7 @@ fun ClipboardPanelSettingsContent(onBack: () -> Unit, onNavigateToGroups: () -> 
                 SettingsRowDivider()
                 ClipboardSensitiveSetting(inSection = false)
             })
-            SettingsSection(title = "同步与备份", content = {
-                SettingsItem(
-                    icon = Icons.TwoTone.Sync,
-                    title = "剪贴板同步",
-                    subtitle = "扫码连接电脑、手机或平板",
-                    onClick = onNavigateToSync,
-                    showArrow = true,
-                )
-                SettingsRowDivider()
+            SettingsSection(title = "备份", content = {
                 ClipboardExportSetting()
                 SettingsRowDivider()
                 ClipboardImportSetting()

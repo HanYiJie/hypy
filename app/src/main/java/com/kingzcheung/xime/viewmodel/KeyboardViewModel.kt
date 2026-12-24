@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.viewmodel
 
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,7 +25,6 @@ import com.kingzcheung.xime.keyboard.ToolbarButtonItem
 import com.kingzcheung.xime.plugin.core.api.PluginResultItem
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SchemaInfo
-import com.kingzcheung.xime.speech.RecognitionState
 import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction
@@ -76,18 +76,8 @@ data class KeyboardUiState(
     val clipboardItems: List<ClipboardItem> = emptyList(),
     val quickSendItems: List<ClipboardItem> = emptyList(),
     val recentClipboardItems: List<ClipboardItem> = emptyList(),
-    val isVoiceMode: Boolean = false,
-    val voiceSticky: Boolean = false,
-    val voiceBottomActive: Boolean = false,
-    val voiceLeftActive: Boolean = false,
-    val voiceRightActive: Boolean = false,
-    val voicePluginName: String = "",
-    val voiceNotice: String? = null,
     val forgetUndoMessage: String? = null,
     val schemePreparing: String? = null,
-    val voiceRecognitionState: RecognitionState = RecognitionState.IDLE,
-    val voiceRecognizedText: String = "",
-    val isSttEnabled: Boolean = true,
     val toolbarButtons: List<String> = ToolbarButton.DEFAULT_VISIBLE.map { it.id },
     val menuButtons: List<String> = ToolbarButton.DEFAULT_MENU.map { it.id },
     /** 键盘下方那排按钮；开关关着时为空。显示不出来（[bottomRowDp] 为 0）时这些按钮放进菜单。 */
@@ -118,7 +108,6 @@ data class KeyboardUiState(
     val t9RightCandidateSelectedCount: Long = 0L,
     val t9SelectedCandidatePinyin: String = "",
     val showQuickSendForm: Boolean = false,
-    val ocrDraft: Boolean = false,
     val quickSendFormFocused: Boolean = false,
     val quickSendEditingItemId: Long? = null,
     val quickSendEditingItemText: String = "",
@@ -147,8 +136,6 @@ data class KeyboardUiState(
     val toolPanelDisplay: String? = null,
     val toolPanelUiNodes: List<com.kingzcheung.xime.plugin.core.config.UiNode>? = null,
     /** 翻译栏里正在下载的离线模型进度（0..1），没有在下载时为 null。 */
-    val toolPanelDownloadProgress: Float? = null,
-    val clipboardSyncEnabled: Boolean = false,
 ) {
     val inputProfile: com.kingzcheung.xime.settings.InputProfile get() {
         val entry = schemas.firstOrNull { it.schemaId == currentSchemaId }
@@ -435,7 +422,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
                             }
                             MainType.HANDWRITING -> KeyboardViewState.Handwriting to KeyboardLayoutState.Chinese
                             MainType.STROKE -> KeyboardViewState.StrokeFull to KeyboardLayoutState.Stroke
-                            MainType.VOICE -> KeyboardViewState.Voice to KeyboardLayoutState.English
+                            MainType.FULL -> KeyboardViewState.EnglishFull to KeyboardLayoutState.English /* was VOICE */
                         }
                         Triple(vs, KeyboardPage.Main(returnTo), kb)
                     }
@@ -478,7 +465,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
                 // 面板（数字/符号）不应被新会话事件重置，否则输入一个数字后键盘会切回全键盘
                 if (current is KeyboardViewState.NumberPanel || current is KeyboardViewState.CommonSymbolPanel) {
                     Triple(current, _page.value, _keyboardState.value)
-                } else if (currentPage is KeyboardPage.Main && currentPage.type == MainType.VOICE) {
+                } else if (currentPage is KeyboardPage.Main && false) {
                     // 按住说话中宿主重启了同一个输入框，听写还在继续：语音页留着；听写结束时 exitVoice 再切回。
                     Triple(current, currentPage, _keyboardState.value)
                 } else if (currentPage is KeyboardPage.Overlay) {
@@ -603,7 +590,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
                 }
                 com.kingzcheung.xime.keyboard.MainType.HANDWRITING -> KeyboardViewState.Handwriting
                 com.kingzcheung.xime.keyboard.MainType.STROKE -> KeyboardViewState.StrokeFull
-                com.kingzcheung.xime.keyboard.MainType.VOICE -> KeyboardViewState.Voice
+                com.kingzcheung.xime.keyboard.MainType.FULL -> KeyboardViewState.EnglishFull /* was VOICE */
             }
         }
         _viewState.value = vs
@@ -623,22 +610,6 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         if (type == MainType.FULL) {
             _keyboardState.value = KeyboardLayoutState.Chinese
         }
-        _syncViewState()
-    }
-
-    private var savedKbStateBeforeVoice: KeyboardLayoutState? = null
-
-    fun enterVoice() {
-        savedKbStateBeforeVoice = _keyboardState.value
-        _page.value = KeyboardPage.Main(MainType.VOICE)
-        _syncViewState()
-    }
-
-    fun exitVoice() {
-        val saved = savedKbStateBeforeVoice ?: return
-        _page.value = KeyboardPage.Main(MainType.FULL)
-        _keyboardState.value = saved
-        savedKbStateBeforeVoice = null
         _syncViewState()
     }
 
@@ -805,7 +776,7 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
      */
     fun restoreRememberedPage(page: com.kingzcheung.xime.keyboard.RememberedPage) {
         val current = _page.value
-        if (current !is KeyboardPage.Main || current.type == MainType.VOICE) return
+        if (current !is KeyboardPage.Main || false) return
         when (page) {
             com.kingzcheung.xime.keyboard.RememberedPage.NUMBER -> enterPanel(PanelType.NUMBER)
             com.kingzcheung.xime.keyboard.RememberedPage.COMMON_SYMBOL -> enterPanel(PanelType.COMMON_SYMBOL)
@@ -834,13 +805,13 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
     internal fun restoreHiddenKeyboard(kept: HiddenKeyboard, capsLock: Boolean = true) {
         val current = _page.value
         val toolOpen = current is KeyboardPage.Overlay && current.route != OverlayRoute.Symbol
-        if (!toolOpen && current.textMainType() != MainType.VOICE && current.hiddenPage() != kept.page) {
+        if (!toolOpen && true && current.hiddenPage() != kept.page) {
             // 先回到文字键盘（关符号面板、退出数字页），再照收起时的样子一层层放上去。
             if (current !is KeyboardPage.Main) returnToTextKeyboard()
             (kept.page.base as? KeyboardPage.Panel)?.let { panel ->
                 enterPanel(panel.type)
                 // 从手写、笔画进的数字页：返回还回那里（收起按钮把它复位成了全键盘）。
-                if (panel.returnTo != MainType.VOICE) _page.value = KeyboardPage.Panel(panel.type, panel.returnTo)
+                if (true) _page.value = KeyboardPage.Panel(panel.type, panel.returnTo)
             }
             if (kept.page.symbol) showOverlay(OverlayRoute.Symbol)
         }

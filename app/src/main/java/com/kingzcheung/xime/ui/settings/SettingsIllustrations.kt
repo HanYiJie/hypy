@@ -429,12 +429,7 @@ internal fun SpaceHoldChoiceIllustration(action: com.kingzcheung.xime.ui.keyboar
         }
         com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.REPEAT -> Text("a␣␣␣␣", fontSize = 13.sp, color = onSurface, maxLines = 1)
         // 麦克风用工具栏语音按钮同一个图标，不用 emoji。
-        com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.VOICE_TOGGLE -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(com.kingzcheung.xime.keyboard.ToolbarButton.VOICE.icon, contentDescription = null, tint = onSurface,
-                modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(2.dp))
-            Text("说话中…", fontSize = 12.sp, color = onSurface, maxLines = 1)
-        }
+        com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.VOICE_TOGGLE -> Text("a␣␣␣␣", fontSize = 13.sp, color = onSurface, maxLines = 1)
     }
     Spacer(Modifier.height(6.dp))
     Box(Modifier.width(84.dp).height(20.dp).clip(RoundedCornerShape(5.dp)).background(primary.copy(alpha = 0.3f)),
@@ -445,7 +440,7 @@ internal fun SpaceHoldChoiceIllustration(action: com.kingzcheung.xime.ui.keyboar
     Text(when (action) {
         com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.CURSOR -> "按住左右拖"
         com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.REPEAT -> "按住一直出空格"
-        com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.VOICE_TOGGLE -> "按住说，松手上屏"
+        com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.VOICE_TOGGLE -> "按住一直出空格"
     }, fontSize = 11.sp, color = primary, maxLines = 1)
 }
 

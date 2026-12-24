@@ -77,7 +77,6 @@ import com.kingzcheung.xime.viewmodel.phrasePlace
 @Composable
 fun DictionarySettingsContent(
     onBack: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onCellDictionaries: () -> Unit = {},
     onContribute: () -> Unit = {},
 ) {
     var selectedDictTab by remember { mutableIntStateOf(0) }
@@ -95,7 +94,7 @@ fun DictionarySettingsContent(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
-                actions = { TextButton(onClick = onContribute) { Text("贡献") } },
+                actions = {},
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     titleContentColor = MaterialTheme.colorScheme.onSurface
@@ -115,9 +114,8 @@ fun DictionarySettingsContent(
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             PrimaryTabRow(selectedTabIndex = selectedDictTab, containerColor = MaterialTheme.colorScheme.surface) {
-                listOf("我的短语", "导入词库", "删掉的候选", "查词").forEachIndexed { index, title ->
-                    // 四个标签平分一行，窄屏一格不到 90dp：文字标签自带左右各 16dp 留白，「删掉的候选」放不下
-                    // 被截成「删掉的候」（#352）。自己排内容，左右只留 4dp。
+                listOf("我的短语", "删掉的候选", "查词").forEachIndexed { index, title ->
+                    // 标签平分一行，窄屏自带左右留白会截断长标题（#352）。自己排内容，左右只留 4dp。
                     Tab(selected = selectedDictTab == index, onClick = { selectedDictTab = index }) {
                         Box(Modifier.height(48.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                             Text(title, maxLines = 1, softWrap = false, style = MaterialTheme.typography.titleSmall)
@@ -126,9 +124,8 @@ fun DictionarySettingsContent(
                 }
             }
             when (selectedDictTab) {
-                1 -> CellDictionarySettingsContent(onBack = onBack, embedded = true)
-                2 -> T9SuppressionPanel()
-                3 -> DictionaryLookupPanel()
+                1 -> T9SuppressionPanel()
+                2 -> DictionaryLookupPanel()
                 else -> CustomPhraseTabContent(viewModel = customPhraseVM, uiState = customPhraseState)
             }
         }

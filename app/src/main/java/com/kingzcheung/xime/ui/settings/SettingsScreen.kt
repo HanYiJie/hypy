@@ -121,7 +121,6 @@ fun SettingsScreen(
                     onNavigateToModelLocal = { navController.navigate(SettingsRoutes.ModelLocal) },
                     onNavigateToHandwritingTraining = { navController.navigate(SettingsRoutes.HandwritingTraining) },
                     onNavigateToSmartPrediction = { navController.navigate(SettingsRoutes.SmartPrediction) },
-                    onNavigateToSpeechToText = { navController.navigate(SettingsRoutes.SpeechToText) },
                     onNavigateToAbout = { navController.navigate(SettingsRoutes.About) },
                     onNavigateToClipboard = { navController.navigate(SettingsRoutes.ClipboardPanel) },
                     onNavigateToBackup = { navController.navigate(SettingsRoutes.Backup) },
@@ -254,8 +253,6 @@ fun SettingsScreen(
                     navController.navigate("${SettingsRoutes.PluginSettings}/$pluginId")
                 },
                 onNavigateToPluginDetail = { pluginId -> openInstalledPlugin(navController, pluginId) },
-                onNavigateToSpeechToText = { navController.navigate(SettingsRoutes.SpeechToText) },
-                onNavigateToClipboardSync = { navController.navigate(SettingsRoutes.ClipboardSync) }
             )
         }
         composable(
@@ -297,20 +294,10 @@ fun SettingsScreen(
         composable(SettingsRoutes.SmartPrediction) {
             SmartPredictionSettingsContent(onBack = { navController.popBackStack() })
         }
-        composable(SettingsRoutes.SpeechToText) {
-            SpeechToTextSettingsContent(
-                onBack = { navController.popBackStack() },
-                onNavigateToSetupGuide = { navController.navigate(SettingsRoutes.SetupGuide) },
-                onNavigateToPluginSettings = { pluginId ->
-                    navController.navigate("${SettingsRoutes.PluginSettings}/$pluginId")
-                },
-            )
-        }
         composable(SettingsRoutes.Dictionary) {
             DictionarySettingsContent(
                 onBack = { navController.popBackStack() },
-                onCellDictionaries = { navController.navigate(SettingsRoutes.CellDictionaries) },
-                onContribute = { navController.navigate(SettingsRoutes.DictContribute) }
+                onContribute = {},
             )
         }
         composable(SettingsRoutes.DictContribute) {
@@ -319,26 +306,15 @@ fun SettingsScreen(
         composable(SettingsRoutes.TypoReport) {
             TypoReportScreen(onBack = { navController.popBackStack() })
         }
-        composable(SettingsRoutes.CellDictionaries) {
-            CellDictionarySettingsContent(onBack = { navController.popBackStack() })
-        }
         composable(SettingsRoutes.RimeFileBrowser) {
             RimeFileBrowserContent(
                 onBack = { navController.popBackStack() }
-            )
-        }
-        composable(SettingsRoutes.ClipboardSync) {
-            ClipboardSyncSettingsContent(
-                onBack = { navController.popBackStack() },
-                onNavigateToPlugins = { navController.navigate(SettingsRoutes.Plugins) },
-                onOpenWebDav = { navController.navigate(SettingsRoutes.WebDav) },
             )
         }
         composable(SettingsRoutes.ClipboardPanel) {
             ClipboardPanelSettingsContent(
                 onBack = { navController.popBackStack() },
                 onNavigateToGroups = { navController.navigate(SettingsRoutes.ClipboardGroups) },
-                onNavigateToSync = { navController.navigate(SettingsRoutes.ClipboardSync) },
             )
         }
         composable(SettingsRoutes.ClipboardGroups) {
@@ -354,11 +330,7 @@ fun SettingsScreen(
             OtherSettingsContent(onBack = { navController.popBackStack() }, onNavigateToRoute = { navController.navigate(it) })
         }
         composable(SettingsRoutes.Backup) {
-            BackupSettingsContent(onBack = { navController.popBackStack() },
-                onOpenWebDav = { navController.navigate(SettingsRoutes.WebDav) })
-        }
-        composable(SettingsRoutes.WebDav) {
-            WebDavSettingsContent(onBack = { navController.popBackStack() })
+            BackupSettingsContent(onBack = { navController.popBackStack() })
         }
         composable(SettingsRoutes.About) {
             AboutContent(
@@ -396,8 +368,8 @@ fun SettingsScreen(
         composable(SettingsRoutes.Handwriting) {
             HandwritingSettingsContent(onBack = { navController.popBackStack() },
                 onOpenModels = { navController.navigate(SettingsRoutes.ModelLocal) },
-                onOpenTraining = { navController.navigate(SettingsRoutes.HandwritingTraining) },
-                onOpenContribute = { navController.navigate(SettingsRoutes.HandwritingContribute) })
+                onOpenTraining = {},
+                onOpenContribute = {})
         }
         composable(SettingsRoutes.HandwritingContribute) {
             HandwritingTrainingScreen(
@@ -442,3 +414,8 @@ fun SettingsScreen(
 private fun openInstalledPlugin(navController: androidx.navigation.NavController, pluginId: String) {
     navController.navigate(pluginPageRoute(pluginId))
 }
+
+
+
+
+

@@ -280,9 +280,7 @@ internal class LiveToolBar(private val service: XimeInputMethodService) {
     }
 
     private fun setDownloadProgress(progress: Float?) {
-        if (service.uiState.value.toolPanelDownloadProgress != progress) {
-            service.uiState.value = service.uiState.value.copy(toolPanelDownloadProgress = progress)
-        }
+        Unit
     }
 
     /** 只重拉插件的栏（提示、按钮），不动正在写的译文和加载状态。 */
@@ -337,8 +335,8 @@ internal class LiveToolBar(private val service: XimeInputMethodService) {
         private const val TIMEOUT_MS = 30_000L
         /** 下载进度重拉栏的最短间隔。 */
         private const val DOWNLOAD_REFRESH_MS = 300L
-        /** 翻译插件离线用的模型（中译英、英译中）。 */
-        private val translateModelIds = com.kingzcheung.xime.translate.OfflineTranslation.directions.map { it.modelId }.toSet()
+        /** 离线翻译已删除；下载进度监视不再绑定模型 ID。 */
+        private val translateModelIds: Set<String> = emptySet()
     }
 }
 

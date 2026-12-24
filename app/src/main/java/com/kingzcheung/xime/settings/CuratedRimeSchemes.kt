@@ -79,13 +79,11 @@ internal object CuratedRimeSchemes {
         )),
     )
 
-    /** The reviewed entries are visible first, even when the remote index is unavailable. */
-    fun merge(remote: List<MarketScheme>): List<MarketScheme> =
-        (listOf(wubi86, wubi98, flypy) + remote).distinctBy { it.id }
+    /** 纯离线裁剪：不提供五笔/音形商店方案。 */
+    fun merge(remote: List<MarketScheme>): List<MarketScheme> = emptyList()
 
     /** Choose the advertised scheme, not a newly discovered mixed-input variant. */
-    fun preferredSchema(packageId: String, availableSchemaIds: Set<String>): String? =
-        packageId.takeIf { it in setOf(wubi86.id, wubi98.id, flypy.id) && it in availableSchemaIds }
+    fun preferredSchema(packageId: String, availableSchemaIds: Set<String>): String? = null
 }
 
 // 电脑上填：curl -L <上面的 url> -o flypy.tar.gz && sha256sum flypy.tar.gz && 文件大小（MB，两位小数）。

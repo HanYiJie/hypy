@@ -141,10 +141,8 @@ internal object BackupRestoreTransaction {
                                 require(BackupManager.isFilesEntry(path, personal = true)) { "备份包包含未知文件: $path" }
                                 target(filesDir, path)
                             }
-                            rel.startsWith("cells/") -> rel.removePrefix("cells/").let { file ->
-                                require(BackupManager.isCellEntry(file)) { "备份包包含未知文件: $file" }
-                                target(File(filesDir, BackupManager.CELLS_DIR), file)
-                            }
+                            // 细胞词库已下线：旧备份里的 cells/ 整段丢弃，不写盘、也不当未知条目报错。
+                            rel.startsWith("cells/") -> null
                             else -> null
                         }
                         if (destination != null) {
