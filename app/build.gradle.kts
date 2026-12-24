@@ -443,7 +443,7 @@ dependencies {
     // ZXing for QR code generation
     implementation("com.google.zxing:core:3.5.4")
     // 手写 ONNX（Java ORT）；C++ Rime/T9 另走 tasks-native 的 so。
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
 
     implementation(libs.kotlinx.serialization.json)
 
