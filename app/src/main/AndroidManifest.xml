@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 通讯录插件：只在打开插件时申请，读到的只在内存里 -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 首次准备词库时的前台服务（PreparationService）：切到系统设置启用、熄屏时系统不冻结、不先杀掉正在编译的进程。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- 应用内更新：把从 GitHub 下载的新版安装包交给系统安装程序（每次由用户确认）。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="image/*" />
+        </intent>
+        <!-- 朗读：找手机上装的系统朗读引擎（Android 11 起不写这项看不到引擎）。 -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+    <!-- 本应用组件统一使用全限定类名：applicationId（com.hypy.ime）与 namespace
+         （com.kingzcheung.xime）不同，相对类名的解析结果取决于 AGP 版本，
+         写全限定名可无歧义地指向实际类所在包。 -->
+    <application
+        android:name="com.kingzcheung.xime.XimeApplication"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/hypy_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/hypy_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Xime"
+        tools:targetApi="31">
+
+        <!-- true only in 装到我的设备 builds (app/build.gradle.kts): adb may then sample where the CPU goes. -->
+        <profileable android:shell="${profileableByShell}" tools:targetApi="29" />
+
+        <!-- Developer tool for test scripts (does nothing outside 装到我的设备 builds); only adb (DUMP) may send it. -->
+        <receiver
+            android:name="com.kingzcheung.xime.service.DevLearningReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.hypy.ime.DEV_LEARNING" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="com.kingzcheung.xime.service.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name="com.kingzcheung.xime.clipboard.VerificationCodeSmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+        <!-- 自己单独一个任务：从键盘添加图片时不落进设置任务。 -->
+        <activity android:name="com.kingzcheung.xime.clipboard.ImageAccessActivity"
+            android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- 主Activity -->
+        <activity
+            android:name="com.kingzcheung.xime.MainActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="true"
+            android:theme="@style/Theme.Xime">
+
+            <!-- 接收其他应用分享的背景图、方案/词库（.yaml .txt）、压缩包（.zip .tar.gz）、插件（.xipk）。
+                 原来是 */*，分享视频、APK 也会列出 CyIME（G9a）。只列导入认得的类型；.xipk、.scel、
+                 带不出类型的文件微信/文件管理器多报 application/octet-stream，留着它。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/gzip" />
+                <data android:mimeType="application/x-gzip" />
+                <data android:mimeType="application/x-tar" />
+                <data android:mimeType="application/x-compressed-tar" />
+                <data android:mimeType="application/x-yaml" />
+                <data android:mimeType="application/yaml" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+        
+
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconOriginal"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="true" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconNeon"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconGlass"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconFacet"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconFrost"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconOriginalBare"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@drawable/hypy_launcher_bare" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconNeonBare"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@drawable/hypy_launcher_bare" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconGlassBare"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@drawable/hypy_launcher_bare" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconFacetBare"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@drawable/hypy_launcher_bare" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconFrostBare"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@drawable/hypy_launcher_bare" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- “桌面图标跟随主题色”：每个主题色一个入口，换主题时只启用对应的一个（IconAppearance.followTheme） -->
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeLavender"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeSoftblue"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeSakura"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeSunset"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeAurora"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeMint"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeCream"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeDesert"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.kingzcheung.xime.launcher.IconThemeMono"
+            android:targetActivity="com.kingzcheung.xime.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:icon="@mipmap/hypy_launcher" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity android:name="com.kingzcheung.xime.CustomLayoutActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+
+        <!-- 输入法服务。名字直接写字面量：系统设置在应用更新途中读不到资源时会退回显示类名（2026-10-19 平板“默认键盘”显示成 XimeInputMethodService），打包器检查。
+             directBootAware=true：重启后首次解锁前（复杂锁屏密码且手机无其他输入法）系统必须能拉起本服务输入密码解锁。 -->
+        <service
+            android:name="com.kingzcheung.xime.service.XimeInputMethodService"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="HyPy"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+        
+        <!-- 首次准备词库、应用更新后重编词库期间开着，准备完就停（见 PreparationService）。 -->
+        <service
+            android:name="com.kingzcheung.xime.rime.PreparationService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/filepaths" />
+        </provider>
+        
+        <!-- AI 模型推理服务（独立进程，crash 不影响 IME） -->
+        <service
+            android:name="com.kingzcheung.xime.service.InferenceService"
+            android:exported="false"
+            android:process=":inference" />
+</application>
+
+</manifest>
