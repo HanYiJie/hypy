@@ -693,10 +693,6 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         service.rimeEngine.learnAsSimplified = traditional &&
             service.uiState.value.inputProfile.language == com.kingzcheung.xime.settings.InputLanguage.CHINESE &&
             scheme in SIMPLIFIED_DICTIONARY_SCHEMES
-        // 日语长音键：默认 L 键就是 ー；选了单独的 ー 键时 L 是字母 l。翻译器读选项，显示与退格读同一个值。
-        val lLetter = !com.kingzcheung.xime.ui.keyboard.JapaneseLongVowelKey.fromName(
-            prefs.getString(KeyboardInputPreferences.JAPANESE_LONG_VOWEL_KEY, null)).lIsLongVowel
-        com.kingzcheung.xime.rime.japaneseLIsLongVowel = !lLetter
         val options = buildList {
             add("cyime_mixed_input" to prefs.getBoolean(KeyboardInputPreferences.MIXED_INPUT_KEY, false))
             add("traditionalization" to traditional)
@@ -739,7 +735,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
                 !(neighbor && com.kingzcheung.xime.settings.SpellingPatches.typo(service, com.kingzcheung.xime.settings.SpellingPatches.Typo.TRANSPOSITION)))
             // 14 键打字时的邻键纠错（固定键位表，见 pinyin_14jian 的 cyime_merged_key_neighbors）跟「邻键纠错」走。
             add("_cyime_merged_neighbor_off" to !neighbor)
-            add("_cyime_l_letter" to lLetter)
+            // 日语长音键已移除：L 始终当字母。
+            add("_cyime_l_letter" to true)
         }
         var changed = false
         for ((name, value) in options) {

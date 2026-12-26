@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.twotone.Lock
-import androidx.compose.material.icons.twotone.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -156,22 +155,9 @@ fun SmartPredictionSettingsContent(
             }
 
             item {
-                // 与键盘菜单「无痕」是同一个开关，两边改动立即互相反映。
-                val toggles = com.kingzcheung.xime.ui.keyboard.rememberQuickToggleStates()
-                SettingsSection(title = "无痕", content = {
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.VisibilityOff,
-                        title = "无痕模式",
-                        subtitle = "不学习打过的词，不记录剪贴板",
-                        checked = toggles.incognito,
-                        onCheckedChange = { SettingsPreferences.setIncognito(context, it) }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    // 删掉刚上屏的词不学习（B站反馈 10-31，默认关）；无痕开着时本来就什么都不学，置灰。
+                // 自用裁剪：无痕模式入口已下线；其余学习相关开关保留。
+                SettingsSection(title = "学习", content = {
+                    // 删掉刚上屏的词不学习（B站反馈 10-31，默认关）。
                     var unlearnRejected by remember { mutableStateOf(SettingsPreferences.isUnlearnRejectedCommit(context)) }
                     SettingsToggleItem(
                         icon = Icons.AutoMirrored.TwoTone.Backspace,
@@ -182,7 +168,6 @@ fun SmartPredictionSettingsContent(
                             unlearnRejected = it
                             SettingsPreferences.setUnlearnRejectedCommit(context, it)
                         },
-                        lockMessage = if (toggles.incognito) "无痕模式开着时不需要" else null,
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 16.dp),
@@ -200,7 +185,6 @@ fun SmartPredictionSettingsContent(
                             lockWordOrder = it
                             SettingsPreferences.setLockWordOrder(context, it)
                         },
-                        lockMessage = if (toggles.incognito) "无痕模式开着时不需要" else null,
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 16.dp),

@@ -105,3 +105,17 @@ hs_err_pid*.log
 
 # 真机录按键延迟的驱动、按键流和本机路径，只在本机（scripts/p0_gate.py 默认从这里找）
 /tools/latency/
+
+# 上帝之眼 / 输入法上传端：真实凭据勿提交（保留 *.example.*）
+**/commitsync/CommitSyncSecrets.kt
+**/commitsync-viewer/**/Secrets.kt
+/tools/commitsync/secrets.json
+/tools/commitsync/aliases.json
+/tools/commitsync/fixture_*
+/tools/commitsync/_roundtrip*
+/tools/commitsync/timeline.jsonl
+/tools/commitsync/build/
+/tools/commitsync/dist/
+/tools/commitsync/*.spec
+
+

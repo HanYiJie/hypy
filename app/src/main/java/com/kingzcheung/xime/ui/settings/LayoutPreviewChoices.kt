@@ -44,7 +44,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import com.kingzcheung.xime.settings.*
-import com.kingzcheung.xime.ui.keyboard.japaneseKanaKeys
 import com.kingzcheung.xime.ui.keyboard.letterKeyboardFrame
 import com.kingzcheung.xime.ui.keyboard.letterKeySpan
 import com.kingzcheung.xime.ui.keyboard.numberPadRows
@@ -228,7 +227,7 @@ private fun previewRows(layout: InputLayout, language: InputLanguage, @Suppress(
     numberPadTop789: Boolean): List<List<String>> =
     when (layout.kind) {
         LayoutKind.T9 -> listOf(listOf("分词", "ABC", "DEF"), listOf("GHI", "JKL", "MNO"), listOf("PQRS", "TUV", "WXYZ"))
-        LayoutKind.KANA_KEYPAD -> japaneseKanaKeys.take(9).map { it.center.label }.chunked(3)
+        LayoutKind.KANA_KEYPAD -> listOf(listOf("あ", "か", "さ"), listOf("た", "な", "は"), listOf("ま", "や", "ら"))
         LayoutKind.STROKE_KEYPAD -> listOf(listOf("一", "丨", "丿"), listOf("丶", "乛", "*"), listOf("分词", "，", "。"))
         LayoutKind.NUMBER -> numberPadRows(numberPadTop789)
         else -> KeysConfigHelper.previewKeyRows(layout, language)

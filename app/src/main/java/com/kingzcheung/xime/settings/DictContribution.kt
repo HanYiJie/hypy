@@ -40,7 +40,8 @@ object DictContribution {
     private const val PREFS = "dict_contribute"
     private const val DIR = "dict_contribute"
 
-    fun uploadAvailable(): Boolean = UPLOAD_URL.isNotEmpty()
+    fun uploadAvailable(): Boolean =
+        !com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS && UPLOAD_URL.isNotEmpty()
 
     /** 本机随机生成、只用来数「几个人用过这个词」的编号。和手写样本的编号分开，两份数据对不上同一个人。 */
     fun contributorId(context: Context): String {
@@ -119,7 +120,7 @@ object DictContribution {
     /** 上传整份文件（接收端按 contributor 只留最新一份）。在 IO 线程调用；接收端返回 2xx 才算成功。 */
     @WorkerThread
     fun upload(context: Context, file: File, appVersion: String) {
-        check(uploadAvailable()) { "还不能上传" }
+        if (!uploadAvailable()) return
         check(consented(context)) { "还没同意" }
         val body = gzip(file.readBytes())
         check(body.size <= MAX_UPLOAD_BYTES) { "文件太大，请改用分享" }

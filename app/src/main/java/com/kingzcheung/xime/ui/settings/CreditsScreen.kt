@@ -1,14 +1,11 @@
 package com.kingzcheung.xime.ui.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -19,7 +16,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 
 /** 鸣谢里的一项：名称、作者（不清楚时留空）、用在哪里、许可证（设计参考没有许可证），点开是项目主页。 */
@@ -87,7 +83,6 @@ object Credits {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreditsContent(onBack: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
@@ -114,25 +109,11 @@ fun CreditsContent(onBack: () -> Unit) {
                     items.forEachIndexed { index, item ->
                         if (index > 0) SettingsRowDivider()
                         val detail = listOfNotNull(item.author, item.use, item.license).filter { it.isNotBlank() }.joinToString(" · ")
-                        SettingsListRow(item.name, detail, Modifier.clickable { uriHandler.openUri(item.url) }) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 12.dp).size(18.dp))
-                        }
+                        SettingsListRow(item.name, detail)
                     }
                 }
             }
-            Column {
-                SettingsSection(title = "完整清单") {
-                    SettingsListRow("GitHub 上的 README「鸣谢」", "每个依赖、语料、模型的作者、用途和许可证",
-                        Modifier.clickable { uriHandler.openUri(Credits.README_URL) }) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(end = 12.dp).size(18.dp))
-                    }
-                }
-                SettingsNote("点一项打开它的主页。")
-            }
+            SettingsNote("纯离线：仅展示本地鸣谢清单，不打开外链。")
         }
     }
 }

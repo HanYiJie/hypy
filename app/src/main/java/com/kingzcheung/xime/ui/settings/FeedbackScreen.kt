@@ -60,7 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -88,7 +87,6 @@ import java.util.Locale
 
 private const val TAG = "FeedbackScreen"
 /** 自用裁剪：反馈入口指向维护者主页，不再链向上游 CyIME Issues。 */
-private const val FEEDBACK_HOME_URL = com.kingzcheung.xime.update.AppUpdateCatalog.OWNER_PAGE
 /** 页面里看日志只显示最后这么多字（整份照样发出去）。 */
 private const val PREVIEW_CHARS = 200_000
 
@@ -101,7 +99,6 @@ private const val PREVIEW_CHARS = 200_000
 @Composable
 fun FeedbackScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val app = context.applicationContext
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -199,14 +196,14 @@ fun FeedbackScreen(onBack: () -> Unit) {
                     onSaveRecent = { saveRecent() },
                     onStopAlways = { Feedbacks.stopAlways(app) })
                 SettingsNote("日志仅记录键盘功能的使用情况、错误信息和所在应用。" +
-                    "输入内容会在记录前替换为字数标记（如“〔3字〕”）。无痕模式和密码框中不记录。日志保存在本机，发送前可预览。")
+                    "输入内容会在记录前替换为字数标记（如“〔3字〕”）。密码框中不记录。日志保存在本机，发送前可预览。")
                 SettingsSection(title = "联系维护者") {
                     SettingsItem(
                         icon = Icons.TwoTone.BugReport,
-                        title = "维护者主页",
-                        subtitle = "github.com/HanYiJie（本裁剪版不链向上游 Issues）",
-                        onClick = { uriHandler.openUri(FEEDBACK_HOME_URL) },
-                        showArrow = true,
+                        title = "维护者",
+                        subtitle = "HanYiJie（纯离线不打开外链；可用下方分享导出反馈）",
+                        onClick = {},
+                        showArrow = false,
                     )
                 }
             }
@@ -315,7 +312,6 @@ private fun RecordingRow(rec: Recording, checked: Boolean, enabled: Boolean, onC
 @Composable
 private fun FeedbackForm(initial: List<String>, recordings: List<Recording>, onBack: () -> Unit, onSent: () -> Unit) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val app = context.applicationContext
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -398,19 +394,18 @@ private fun FeedbackForm(initial: List<String>, recordings: List<Recording>, onB
                                         append(r.toShareText(BuildConfig.VERSION_NAME, System.currentTimeMillis()))
                                     }
                                 }
-                                // 尚无独立 Issues 仓：复制正文并打开维护者主页。
+                                // 纯离线：只复制正文，不打开浏览器。
                                 clipboard.setText(AnnotatedString(body))
-                                uriHandler.openUri(FEEDBACK_HOME_URL)
-                                snackbar.showSnackbar(UiTexts.text(context, "反馈正文已复制，已打开维护者主页"))
+                                snackbar.showSnackbar(UiTexts.text(context, "反馈正文已复制到剪贴板"))
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (e: Exception) {
-                                FileLogger.e(TAG, "open maintainer page failed", e)
-                                snackbar.showSnackbar(UiTexts.text(context, "打开失败：${e.message ?: "未知错误"}"))
+                                FileLogger.e(TAG, "copy feedback failed", e)
+                                snackbar.showSnackbar(UiTexts.text(context, "复制失败：${e.message ?: "未知错误"}"))
                             }
                         }
                     }
-                }) { Text("打开维护者主页") }
+                }) { Text("复制反馈正文") }
                 OutlinedButton(enabled = ready, modifier = Modifier.weight(1f), onClick = {
                     withConsent {
                         scope.launch {

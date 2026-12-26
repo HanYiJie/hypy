@@ -16,7 +16,7 @@ HyPy 是开源产品，仅供个人学习与非商业使用，**禁止商用**�
 
 启动器图标为 Soft Glass **Twin Marks**：两个柔光圆点（联名意象）+ 下方小字 HyPy。不定稿单独的「HP」连字标。
 
-本文件夹有多种尺寸（如 `icon-512.png`），供安装包和宣传使用。方向定稿见 `design-demos/direction-approved.md`。
+本文件夹有多种尺寸（如 `icon-512.png`），供安装包和宣传使用。
 
 ## Soft Glass
 

@@ -138,6 +138,7 @@ object TypoReports {
     /** 上传选中的几条，成功后从手机上删掉。在 IO 线程调用；接收端回 ok 才算成功，否则抛异常（页面提示改用分享）。 */
     @WorkerThread
     fun upload(context: Context, reports: List<TypoReport>, appVersion: String) {
+        check(uploadAvailable()) { "本版为纯离线，不支持上传" }
         check(consented(context)) { "还没同意" }
         val body = ContribUpload.gzip(encode(context, reports, appVersion).toByteArray(Charsets.UTF_8))
         check(body.size <= MAX_UPLOAD_BYTES) { "太多了，请分几次传" }

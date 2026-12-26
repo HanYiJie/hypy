@@ -5,6 +5,7 @@ import com.kingzcheung.xime.model.BuiltinModelCatalog
 import com.kingzcheung.xime.model.DefaultModelInstaller
 import com.kingzcheung.xime.model.ModelInfo
 import com.kingzcheung.xime.model.ModelManager
+import com.kingzcheung.xime.model.OfflineEdition
 import com.kingzcheung.xime.settings.SettingsPreferences
 
 /**
@@ -46,6 +47,7 @@ object HandwritingRarePack {
         if (!missing(app)) return
         val pack = ModelManager.getModel(BuiltinModelCatalog.HANDWRITING_RARE) ?: return
         DefaultModelInstaller.requestGuided(app, setOf(pack.id), allowMetered = false)
+        if (OfflineEdition.BLOCK_NETWORK_DOWNLOADS) return
         ModelManager.downloadModelInBackground(app, pack)
     }
 

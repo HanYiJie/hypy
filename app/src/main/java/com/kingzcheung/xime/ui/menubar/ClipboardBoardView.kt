@@ -155,8 +155,6 @@ internal fun ConnectedClipboardBoard(
     val returnTab = remember(groupStore) { if (showControls) groupStore.takeReturnTab() else null }
     val unpinnedTotal by manager.unpinnedCount.collectAsState()
     val room by manager.room.collectAsState()
-    // 手动开的无痕（不含密码框、剪贴板搜索自动生效的那种）：面板顶上说明新复制的为什么没进来。
-    val incognito = com.kingzcheung.xime.ui.keyboard.rememberQuickToggleStates().incognito
     // A search submitted from the keyboard search bar shows only its matches (fixed records too).
     val boardQuery by manager.boardQuery.collectAsState()
     // 常用语、图片、表单返回和搜索都有明确的打开位置，不能被上次普通浏览覆盖，也不能反过来把常用语位置写成普通浏览记忆（#874）。
@@ -164,7 +162,7 @@ internal fun ConnectedClipboardBoard(
         if (phrases && showControls) clipboardTabs(groups).firstOrNull { it is ClipboardTab.Group }?.key else null
     }
     val targetTab = returnTab ?: phrasesTab
-    val normalBoard = liveQuery == null && boardQuery.isBlank() && !initialImages && !incognito && !phrases
+    val normalBoard = liveQuery == null && boardQuery.isBlank() && !initialImages && !phrases
     val pendingCopy by manager.pendingBoardCopy.collectAsState()
     val resume = remember(manager, phrases) {
         manager.boardPosition?.takeIf { normalBoard && targetTab == null && clipboardTabs(groups).any { tab -> tab.key == it.tabKey } }
@@ -259,8 +257,6 @@ internal fun ConnectedClipboardBoard(
         searchQuery = (liveQuery?.display ?: boardQuery).takeIf { it.isNotBlank() },
         onClearSearch = { manager.boardQuery.value = "" }, searchChip = liveQuery == null,
         onOpenSearch = onOpenSearch, full = room.full, showControls = showControls,
-        incognito = incognito && showControls,
-        onIncognitoOff = { com.kingzcheung.xime.settings.SettingsPreferences.setIncognito(context, false) },
         screenshotAccess = screenshotsNeedAccess && showControls,
         onAllowScreenshots = { context.startActivity(Intent(context, ImageAccessActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
         onHideScreenshots = { store.enableRecentScreenshots(false) },
@@ -434,9 +430,6 @@ internal fun ClipboardBoardView(
     searchChip: Boolean = true,
     /** History has reached its capacity: new copies are not being saved. */
     full: Boolean = false,
-    /** The manual incognito switch is on: new copies are not being saved; existing records still work. */
-    incognito: Boolean = false,
-    onIncognitoOff: () -> Unit = {},
     /** 最近截图开着但没有相册权限：「全部」「图片」顶上一行「允许」。 */
     screenshotAccess: Boolean = false,
     onAllowScreenshots: () -> Unit = {},
@@ -650,9 +643,8 @@ internal fun ClipboardBoardView(
             ?: visibleCards.firstOrNull()?.key
         val showScreenshotAccess = screenshotAccess && searchQuery == null &&
             (tab as? ClipboardTab.Category)?.filter.let { it == ClipboardFilter.ALL || it == ClipboardFilter.IMAGE }
-        val gridKeys = remember(content, strip, failure != null, full, incognito, showScreenshotAccess, selecting) {
+        val gridKeys = remember(content, strip, failure != null, full, showScreenshotAccess, selecting) {
             buildList {
-                if (incognito) add("incognito")
                 if (full) add("full")
                 if (failure != null) add("failure")
                 if (showScreenshotAccess) add("screenshot-access")
@@ -934,9 +926,6 @@ internal fun ClipboardBoardView(
                     state = gridState,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalItemSpacing = 6.dp) {
-                    if (incognito) item(key = "incognito", span = StaggeredGridItemSpan.FullLine) {
-                        ClipboardIncognitoNotice(onIncognitoOff)
-                    }
                     if (phrasesMissingGroup && searchQuery == null && groups.groups.isEmpty() &&
                         (tab as? ClipboardTab.Category)?.filter == ClipboardFilter.ALL) {
                         item(key = "phrases-no-group", span = StaggeredGridItemSpan.FullLine) {

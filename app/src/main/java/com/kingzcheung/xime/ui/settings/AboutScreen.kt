@@ -21,20 +21,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.twotone.OpenInNew
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.twotone.CloudUpload
 import androidx.compose.material.icons.twotone.Code
 import androidx.compose.material.icons.twotone.Description
 import androidx.compose.material.icons.twotone.EmojiEmotions
 import androidx.compose.material.icons.twotone.Favorite
-import androidx.compose.material.icons.twotone.PersonOutline
 import androidx.compose.material.icons.twotone.PrivacyTip
 import androidx.compose.material.icons.twotone.Storage
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -64,7 +62,6 @@ import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.ui.theme.MaterialLevel
 import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
-import com.kingzcheung.xime.update.AppUpdateCatalog
 import com.kingzcheung.xime.platform.AndroidPlatform
 
 data class LicenseItem(
@@ -157,9 +154,8 @@ fun AboutContent(
     @Suppress("UNUSED_PARAMETER") onNavigateToFeedback: () -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onNavigateToHandwritingCapture: () -> Unit = {},
     onNavigateToStorageSpace: () -> Unit = {},
+    onNavigateToCommitSync: () -> Unit = {},
 ) {
-    val uriHandler = LocalUriHandler.current
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
@@ -210,7 +206,7 @@ fun AboutContent(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "HyPy 纯离线输入法（自用裁剪，基于开源 CyIME / Rime）。日常中文（全拼/双拼/九键/14 键）、英文、整句模型与中文手写随包装好。日语及其它外语需自行导入离线语言包（cyime-lang-….zip），不联网下载。无应用内更新与在线插件市场。",
+                            text = "HyPy 纯离线输入法（自用裁剪，基于开源 CyIME / Rime）。日常中文（全拼/双拼/九键/14 键）、英文、整句模型与中文手写随包装好。不含日语及其它外语。无应用内更新与在线插件市场。",
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -229,22 +225,7 @@ fun AboutContent(
                     }
                 }
             
-            SettingsSection(title = "项目") {
-                AboutSettingsRow(
-                    icon = Icons.TwoTone.PersonOutline,
-                    title = "项目主页",
-                    subtitle = "github.com/HanYiJie/HyPy（Releases 可下载安装包与语言包）",
-                    onClick = { uriHandler.openUri(AppUpdateCatalog.REPO_PAGE) },
-                    trailing = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                )
-            }
+            // 自用裁剪：项目主页入口已下线。
 
             SettingsSection(title = "本机") {
                 AboutSettingsRow(
@@ -252,6 +233,21 @@ fun AboutContent(
                     title = "存储空间",
                     subtitle = "查看运行内存、本地存储占用并按项清理",
                     onClick = onNavigateToStorageSpace
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 56.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+                val ctx = LocalContext.current
+                val syncSub = remember(ctx) {
+                    com.kingzcheung.xime.commitsync.CommitSyncStatus.shortLine(ctx)
+                }
+                AboutSettingsRow(
+                    icon = Icons.TwoTone.CloudUpload,
+                    title = "上屏同步",
+                    subtitle = syncSub,
+                    onClick = onNavigateToCommitSync,
                 )
             }
 
@@ -495,8 +491,6 @@ private fun PrivacySection(title: String, content: String) {
 fun LicensesContent(
     onBack: () -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
-    
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
@@ -528,11 +522,7 @@ fun LicensesContent(
         ) {
             items(AppInfo.dependencies) { item ->
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            uriHandler.openUri(item.url)
-                        },
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -551,12 +541,6 @@ fun LicensesContent(
                                 text = item.name,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Medium
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))

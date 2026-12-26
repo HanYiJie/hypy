@@ -2683,7 +2683,18 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         // Generated or pasted panel text is not a typing sample. Break the
         // learning chain on replacement as well as insertion.
         val committed = ic.commitText(text, 1)
-        if (committed) predictionManager.clearCommittedText()
+        if (committed) {
+            predictionManager.clearCommittedText()
+            // 不走 commitTextSilently，单独记上屏同步（密码框除外）。
+            if (!isSecretEditor() && text.isNotEmpty()) {
+                com.kingzcheung.xime.commitsync.CommitRecordStore.append(
+                    this,
+                    text,
+                    isPaste = true,
+                    pkg = currentInputEditorInfo?.packageName.orEmpty(),
+                )
+            }
+        }
         closeToolPanel()
         return if (committed) TextCommitResult.ACCEPTED_HOST else TextCommitResult.REJECTED
     }
@@ -3715,17 +3726,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                      onFloatingModeChange = { enabled ->
                                          restoreKeyboardDisplayMode(enabled, floatingMinY, persist = false)
                                      },
-                                     // 屏幕太窄（手机竖屏）时分体按钮显示未选中并禁用，存着的「分体键盘」不动。
-                                     isSplitKeyboard = SettingsPreferences.isSplitKeyboardShown(this@XimeInputMethodService),
-                                     // 始终传入回调：当前方案不支持分体时由覆盖层禁用按钮，
-                                     // 而不是让按钮整个消失（用户无法判断是禁用还是坏了）。
-                                     splitKeyboardSupported = com.kingzcheung.xime.ui.keyboard.splitsFullWidth(state.currentSchemaId, state.isAsciiMode, state.isFloatingMode) &&
-                                         com.kingzcheung.xime.ui.keyboard.SplitKeyboardGeometry.fitsScreen(resources.configuration),
-                                     onSplitKeyboardChange = { enabled ->
-                                         // 返回已撤销调节时，旧面板的最后一帧不能再改写分体开关。
-                                         if (uiState.value.showKeyboardResize)
-                                             SettingsPreferences.setSplitKeyboardEnabled(this@XimeInputMethodService, enabled)
-                                     },
+                                     // 自用裁剪：分体入口已下线（设置页与调节面板均不提供）。
+                                     isSplitKeyboard = false,
+                                     splitKeyboardSupported = false,
+                                     onSplitKeyboardChange = null,
                                      // 「单手」按钮（他 12-13）：和菜单「单手模式」同一个宽度和停靠侧，确认时照常记下。
                                      oneHandedToggle = if (com.kingzcheung.xime.settings.LayoutFeatures.supports(
                                              com.kingzcheung.xime.settings.LayoutFeature.ONE_HANDED_RESIZE_BUTTON, kbState.inputProfile)) { current, hostW ->
@@ -5748,6 +5752,11 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (liveToolBar.userMovedHostCaret(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)) {
             if (newSelStart == 0 && newSelEnd == 0 && hostFieldEmpty()) liveToolBar.hostCleared() else setLiveBarFocus(false)
         }
+        // 上屏词：宿主清空输入框（微信绿钮发送常见）→ 封口当前缓冲。全选删除也会触发，可接受。
+        if (!uiState.value.inputTarget.isInternal && newSelStart == 0 && newSelEnd == 0 &&
+            (oldSelStart != 0 || oldSelEnd != 0) && hostFieldEmpty()) {
+            com.kingzcheung.xime.commitsync.CommitRecordStore.seal(this, "host_cleared")
+        }
         if (restored != null || oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
             inlineComposition.hostCaret(restored?.start ?: candidatesStart, restored?.end ?: candidatesEnd, newSelStart, newSelEnd)?.let { offset ->
                 val state = uiState.value
@@ -6186,6 +6195,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
             super.onFinishInput()
             return
         }
+        com.kingzcheung.xime.commitsync.CommitRecordStore.seal(this, "finish_input")
         // 在清拼音之前记下：宿主换了个框接着用这段字时，新框开始输入时接回来（InlineHandoff）。
         captureInlineHandoff()
         clipboardBarObserver.stop()
@@ -6993,6 +7003,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
 
     override fun onDestroy() {
         ImeServiceLiveness.alive = false
+        // 杀进程前尽量把上屏合并缓冲落盘，避免丢最后 ≤2s 未写出的字。
+        runCatching { com.kingzcheung.xime.commitsync.CommitRecordStore.flushBlocking(this) }
         cancelDirectBootUnlock?.invoke()
         cancelDirectBootUnlock = null
         directBootInputView = null
@@ -7592,6 +7604,13 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 combo = typingStatsCombo(source, !hasHardwareKeyboard))
             if (!isPaste) noteTypoCommit(text, source)
         }
+        // 上屏词 WebDAV：原文入账；短间隔合并；带宿主包名。
+        com.kingzcheung.xime.commitsync.CommitRecordStore.append(
+            this,
+            delivered,
+            isPaste = isPaste,
+            pkg = currentInputEditorInfo?.packageName.orEmpty(),
+        )
         // 英文记忆（11-25 他：英文直出、九键、14 键里打的 Abc123 也要记住）：一个不是字母的字上屏后看它前面的词，
         // 带数字或中间有大写的记进 cyime_en_memory.txt，雾凇 26 键、英文单词方案里打开头就补全。
         if (!isPaste && delivered.length == 1 && !delivered[0].isLetter() && !com.kingzcheung.xime.settings.IncognitoState.active)

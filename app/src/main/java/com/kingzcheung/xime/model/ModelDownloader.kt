@@ -111,6 +111,10 @@ object ModelDownloader {
         version: ModelVersion? = null,
         install: (File, File) -> Boolean = { staging, destination -> installDownloadedModel(staging, destination); true },
     ) = withContext(Dispatchers.IO) {
+        if (OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            onProgress(ModelDownloadState.Error("本版为纯离线，不支持联网下载模型；请用安装包内置或本地导入"))
+            return@withContext
+        }
         FileLogger.i(TAG, "Starting download: ${modelInfo.id}")
 
         val target = version ?: modelInfo.resolvedVersion()
@@ -255,6 +259,7 @@ object ModelDownloader {
 
     /** 发请求；[offset] > 0 时带 Range。 */
     private fun open(url: String, offset: Long): RangeResponse {
+        if (OfflineEdition.BLOCK_NETWORK_DOWNLOADS) throw IOException("本版为纯离线，不支持联网下载")
         val builder = modelDownloadRequest(url)
         if (offset > 0) builder.header("Range", "bytes=$offset-")
         val response = client.newCall(builder.build()).execute()

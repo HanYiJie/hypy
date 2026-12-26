@@ -121,25 +121,15 @@ fun KeyboardLayout(
 ) {
     // 配置或方案变化时，行列与间距一起更新。
     val cfgVer by KeysConfigHelper.configVersion.collectAsState()
-    // Chinese layout schemas, and the arrangement English / Japanese romaji chose, share one component.
+    // Chinese layout schemas, and the arrangement English chose, share one component.
     val letterLayout = remember(cfgVer, isAsciiMode, uiState.currentSchemaId) {
         KeysConfigHelper.letterLayout(uiState.currentSchemaId, isAsciiMode)
     }
-    // 日语 26 键长音 ー（「26 键 › 长音键」）：默认 L 键就是长音，键盘不变；「L 右侧单独键」在 l 后面加一个 ー 键；
-    // 「代替 Shift」左下角 Shift 键点按是 ー。配置里关掉了 Shift 键（geometry.shift_key）时改放 L 右侧。
-    val shiftKeyConfigured = remember(cfgVer, uiState.currentSchemaId, isAsciiMode) {
-        KeysConfigHelper.letterGeometryOverride(uiState.currentSchemaId, isAsciiMode)?.shiftKeyEnabled != false
-    }
-    val longVowelKey = japaneseLongVowelKey(LocalKeyboardInputPreferences.current.japaneseLongVowelKey, isAsciiMode, uiState.inputProfile)
-    val choonpuOnShift = longVowelKey == JapaneseLongVowelKey.SHIFT && shiftKeyConfigured
-    val choonpuBesideL = longVowelKey == JapaneseLongVowelKey.SEPARATE ||
-        longVowelKey == JapaneseLongVowelKey.SHIFT && !shiftKeyConfigured
     // 注音「对齐排列」（键盘布局设置，默认关）：四排注音键上下对齐，ㄦ 和删除键挪到底排（ZhuyinKeys.alignedRows）。
     val zhuyinAligned = !isAsciiMode && uiState.inputProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.ZHUYIN &&
         LocalKeyboardInputPreferences.current.zhuyinAligned
-    val keyRows = remember(cfgVer, isAsciiMode, uiState.currentSchemaId, letterLayout, choonpuBesideL, zhuyinAligned) {
+    val keyRows = remember(cfgVer, isAsciiMode, uiState.currentSchemaId, letterLayout, zhuyinAligned) {
         (letterLayout?.typingRows() ?: KeysConfigHelper.getKeyRows(uiState.currentSchemaId, isAsciiMode))
-            .let { if (choonpuBesideL) withChoonpuKey(it) else it }
             .let { if (zhuyinAligned) com.kingzcheung.xime.service.ZhuyinKeys.alignedRows(it) else it }
     }
     // Typewise honeycomb: a fourth letter row, short rows offset half a key, hexagonal letter caps.
@@ -688,7 +678,6 @@ fun KeyboardLayout(
     CompositionLocalProvider(
         LocalKeyGapLight provides gapLight,
         LocalFourteenKeyLayout provides fourteenKey,
-        LocalLongVowelOnL provides (longVowelKey == JapaneseLongVowelKey.L_KEY),
         LocalLetterGeometry provides geometry,
         LocalCustomLayout provides letterLayout,
         LocalEvenMergedKeys provides evenMergedKeys,
@@ -954,8 +943,6 @@ fun KeyboardLayout(
                                 splitRedundant = if (shiftSplit && candidateState != null) {
                                     { candidateState.value.inputText.endsWith(SYLLABLE_SEPARATOR) }
                                 } else null,
-                                tapKey = CHOONPU_INPUT.takeIf { choonpuOnShift },
-                                tapLabel = CHOONPU_KEY.takeIf { choonpuOnShift },
                             )
                             }
                             }
@@ -1019,7 +1006,7 @@ fun KeyboardLayout(
                                     val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
                 key, rawCommitValue, LocalFourteenKeyLayout.current, isShifted)
                                     val displayText = KeysConfigHelper.getKeyDisplayLabel(key, isAsciiMode,
-                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }.let { longVowelKeyLabel(key, it, LocalLongVowelOnL.current) }
+                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }
 
                                     val onClick = remember(key, commitValue, onKeyPress) { { onKeyPress(commitValue) } }
                                     val onPress: (() -> Unit)? = remember(key, onKeyPressDown) { { onKeyPressDown?.invoke(key); Unit } }
@@ -1703,7 +1690,7 @@ fun KeyboardRowWithConfig(
             val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
                 key, rawCommitValue, LocalFourteenKeyLayout.current, isShifted)
             val displayText = KeysConfigHelper.getKeyDisplayLabel(key, isAsciiMode,
-                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }.let { longVowelKeyLabel(key, it, LocalLongVowelOnL.current) }
+                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }
 
             val onClick = remember(key, commitValue, onKeyPress) { { onKeyPress(commitValue) } }
             val onPress: (() -> Unit)? = remember(key, onKeyPressDown) { { onKeyPressDown?.invoke(key); Unit } }
@@ -1812,8 +1799,8 @@ internal fun ShiftCapsKeyButton(
     /** 返回 true 时点「分词」不再送 '（拼音末尾已经是分词符，#464）。 */
     splitRedundant: (() -> Boolean)? = null,
     /**
-     * 点按送出的键（日语长音键「代替 Shift」：ー）；非 null 时键面写 [tapLabel]，按住满 [SHIFT_TAP_KEY_HOLD_MS] 才是按住 Shift，
-     * 松手前没打别的键就照 Shift 的点按切换大小写（[shiftTapKeyLongPressAction]）。null 为普通 Shift。
+     * Optional tap-key on Shift (historically choonpu). Non-null: face shows [tapLabel];
+     * hold past [SHIFT_TAP_KEY_HOLD_MS] is Shift; release without other keys uses [shiftTapKeyLongPressAction].
      */
     tapKey: String? = null,
     tapLabel: String? = null,
@@ -2118,7 +2105,7 @@ fun CompactKeyboardRowWithConfig(
             val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
                 key, rawCommitValue, LocalFourteenKeyLayout.current, isShifted)
             val compactDisplayText = KeysConfigHelper.getKeyDisplayLabel(key, isAsciiMode,
-                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }.let { longVowelKeyLabel(key, it, LocalLongVowelOnL.current) }
+                isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }
             val compactOnClick = remember(key, commitValue, onKeyPress) { { onKeyPress(commitValue) } }
             val compactOnPress: (() -> Unit)? = remember(key, onKeyPressDown) { { onKeyPressDown?.invoke(key); Unit } }
             val compactOnRelease: (() -> Unit)? = remember(key, onKeyRelease) { { onKeyRelease?.invoke(key); Unit } }
@@ -2273,3 +2260,10 @@ internal fun letterLongPressMenuAllowed(key: String, enabled: Boolean): Boolean 
 
 /** 注音第四行末尾删除键的宽度（按一个注音键算）。 */
 internal const val ZHUYIN_DELETE_KEY_WEIGHT = 1.5f
+
+/** Hold past this for Shift when [ShiftCapsKeyButton] has a non-null tapKey. */
+private const val SHIFT_TAP_KEY_HOLD_MS = 300L
+
+/** Release after hold with tapKey: cycle Shift like a normal Shift tap. */
+private fun shiftTapKeyLongPressAction(mode: com.kingzcheung.xime.viewmodel.ShiftMode): String =
+    if (mode == com.kingzcheung.xime.viewmodel.ShiftMode.OFF) "shift_single" else "shift_caps"

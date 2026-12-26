@@ -54,29 +54,6 @@ internal enum class LayoutInputCategory(val route: String, val title: String, va
         else description
 }
 
-/** 日语 26 键的长音 ー 放在哪：三张带图例的卡片，默认 L 键（见 JapaneseLongVowelKey）。 */
-@Composable
-internal fun JapaneseLongVowelKeySettings(
-    settings: com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences,
-    onChange: (com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences) -> Unit,
-) {
-    Column(Modifier.settingsSearchAnchor("长音键").padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("长音键", style = MaterialTheme.typography.titleSmall)
-        Text("日语 26 键上输入 ー 的键",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().choiceCardRowHeight(108.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            com.kingzcheung.xime.ui.keyboard.JapaneseLongVowelKey.entries.forEach { mode ->
-                IllustratedChoiceCard(mode.label, settings.japaneseLongVowelKey == mode,
-                    onClick = { onChange(settings.copy(japaneseLongVowelKey = mode)) },
-                    modifier = Modifier.weight(1f), tag = "long-vowel-key:${mode.name}") {
-                    JapaneseLongVowelIllustration(mode)
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: () -> Unit, onNavigate: (String) -> Unit = {}) {
@@ -201,11 +178,6 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                         checked = settings.shiftTapLocks, onCheckedChange = {
                             settings = settings.copy(shiftTapLocks = it); settings.save(context)
                         })
-                    // 长音键只有日语 26 键用：没开日语不显示（用户 11-22）。
-                    if (com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context)) {
-                        HorizontalDivider()
-                        JapaneseLongVowelKeySettings(settings) { settings = it; it.save(context) }
-                    }
                 })
                 }
                 LayoutInputCategory.Nine -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

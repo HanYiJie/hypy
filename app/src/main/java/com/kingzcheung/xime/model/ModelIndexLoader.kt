@@ -29,6 +29,7 @@ object ModelIndexLoader {
     private val yaml = Yaml(configuration = YamlConfiguration(strictMode = false))
 
     suspend fun loadFromRemote(context: Context): List<ModelInfo> = withContext(Dispatchers.IO) {
+        if (OfflineEdition.BLOCK_NETWORK_DOWNLOADS) return@withContext emptyList()
         val cfg = KeysConfigHelper.loadXimeIndexConfig(context)
         val baseUrls = cfg.baseUrls
 
@@ -38,6 +39,7 @@ object ModelIndexLoader {
 
     /** 依次试各条线路，返回第一份能解析出模型的目录原文；都不行时为 null。 */
     internal fun fetchIndexText(baseUrls: List<String>): String? {
+        if (OfflineEdition.BLOCK_NETWORK_DOWNLOADS) return null
         for (base in baseUrls) {
             val host = base.substringAfter("://").substringBefore("/")
             try {
@@ -147,6 +149,7 @@ object ModelIndexLoader {
     }
 
     private fun fetchText(url: String): String? {
+        if (OfflineEdition.BLOCK_NETWORK_DOWNLOADS) return null
         return try {
             val request = Request.Builder().url(url).build()
             val response = client.newCall(request).execute()

@@ -595,14 +595,12 @@ class KeyboardInputPreferencesTest {
         assertEquals(0.6f, KeyboardInputPreferences.read(context).handwritingPauseSeconds, 0f)
     }
 
-    @Test fun `split keyboard is opt in and persists independently of input settings`() {
+    @Test fun `split keyboard preference stays retired off`() {
+        // 自用裁剪：分体入口已下线，读写恒为关。
         assertEquals(false, KeyboardInputPreferences.read(context).splitKeyboardEnabled)
         SettingsPreferences.setSplitKeyboardEnabled(context, true)
-        assertEquals(true, KeyboardInputPreferences.read(context).splitKeyboardEnabled)
-        KeyboardInputPreferences().save(context)
-        assertEquals(true, SettingsPreferences.isSplitKeyboardEnabled(context))
-        SettingsPreferences.setSplitKeyboardEnabled(context, false)
         assertEquals(false, KeyboardInputPreferences.read(context).splitKeyboardEnabled)
+        assertEquals(false, SettingsPreferences.isSplitKeyboardEnabled(context))
     }
 
     /** 「数字位置」：新键读不到就是 1 2 3 在上（和以前一样），选了 7 8 9 在上要能读回来，正在显示的键盘要听这个键。 */
@@ -617,16 +615,11 @@ class KeyboardInputPreferencesTest {
         assertEquals(false, KeyboardInputPreferences.read(context).numberPadTop789)
     }
 
-    /** 手机与直板平板竖屏分体均不分开，但存着的「分体键盘」不改；转到横屏再分开。 */
-    @Test fun `split keyboard shows only on wide screens and keeps the stored choice`() {
+    /** 自用裁剪：分体恒关，宽屏也不分开。 */
+    @Test fun `split keyboard stays off on any screen size`() {
         SettingsPreferences.setSplitKeyboardEnabled(context, true)
-        assertEquals(false, SettingsPreferences.isSplitKeyboardShown(context, 393, 853, 393))
-        assertEquals(false, SettingsPreferences.isSplitKeyboardShown(context, 934, 1493, 934))
-        assertEquals(true, SettingsPreferences.isSplitKeyboardEnabled(context))
-        assertEquals(true, KeyboardInputPreferences.read(context).splitKeyboardEnabled)
-        assertEquals(true, SettingsPreferences.isSplitKeyboardShown(context, 853, 393, 393))
-        assertEquals(true, SettingsPreferences.isSplitKeyboardShown(context, 1493, 934, 934))
-        SettingsPreferences.setSplitKeyboardEnabled(context, false)
+        assertEquals(false, SettingsPreferences.isSplitKeyboardEnabled(context))
+        assertEquals(false, KeyboardInputPreferences.read(context).splitKeyboardEnabled)
         assertEquals(false, SettingsPreferences.isSplitKeyboardShown(context, 393, 853, 393))
         assertEquals(false, SettingsPreferences.isSplitKeyboardShown(context, 853, 393, 393))
         assertEquals(false, SettingsPreferences.isSplitKeyboardShown(context, 1493, 934, 934))

@@ -50,30 +50,6 @@ internal fun ClipboardImageFailureNotice(
 }
 
 /**
- * 手动无痕开着时剪贴板顶上的一行：新复制的内容不记录，已有记录照常用，一点「关闭无痕」就恢复记录。
- * 和图片粘贴失败提示同一种小条，不另起样式。
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ClipboardIncognitoNotice(onIncognitoOff: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxWidth()) {
-        Row(Modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(8.dp))
-            .keyboardPanelBackground(colors.surfaceContainerHigh)
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .testTag("clipboard-incognito"), verticalAlignment = Alignment.CenterVertically) {
-            FlowRow(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("无痕模式已开启，新复制的内容不会保存到历史记录", color = colors.onSurfaceVariant, fontSize = 12.sp,
-                    lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 5.dp))
-                NoticeAction("关闭无痕", "clipboard-incognito-off", onIncognitoOff)
-            }
-        }
-    }
-}
-
-/**
  * 最近截图默认开着、还没给相册权限时「全部」「图片」顶上的一行：「允许」弹系统权限框，× 关掉最近截图（⋯ 菜单里还能再开）。
  * 和图片粘贴失败提示同一种小条，不另起样式。
  */

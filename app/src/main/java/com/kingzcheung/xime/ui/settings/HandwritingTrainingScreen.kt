@@ -297,8 +297,7 @@ class HandwritingTrainingViewModel @JvmOverloads constructor(
             ContributePromptDeck.Choice.Symbol ->
                 ContributePromptDeck.fromBuiltin(BuiltinTrainingPrompts.prompts(TrainingPromptType.Symbol), "symbol", seed)
             ContributePromptDeck.Choice.Formula -> ContributePromptDeck.fromBuiltin(randomFormulas, "formula", seed)
-            ContributePromptDeck.Choice.Japanese ->
-                ContributePromptDeck.japanese(com.kingzcheung.xime.handwriting.JapaneseKanji.tableFor(app)?.rank.orEmpty(), seed)
+            ContributePromptDeck.Choice.Japanese -> emptyList()
             else -> ContributePromptDeck.filter(contributePrompts, choice)
         }
     }
@@ -697,7 +696,7 @@ class HandwritingTrainingViewModel @JvmOverloads constructor(
                     if (parts.isNotEmpty()) append("(${parts.joinToString("、")})")
                 }
                 if (total > 0 && !com.kingzcheung.xime.handwriting.FormulaRecognizer.isAvailable(app))
-                    append("；英文、日语手写还要在 模型管理 下载「公式手写模型」")
+                    append("；英文、日语手写还需「公式手写模型」（本版仅支持安装包内置或本地导入）")
             }
             _events.emit(TrainingEvent.Message(text))
             if (total > 0) {

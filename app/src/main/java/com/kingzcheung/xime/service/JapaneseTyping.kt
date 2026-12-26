@@ -1,10 +1,8 @@
 package com.kingzcheung.xime.service
 
-/** jaroomaji 使用大写罗马音编码片假名；不能走中文 Shift 直接提交英文字母的路径。 */
+/** Japanese kana typing removed; always false so Chinese/English key routing is used. */
 object JapaneseTyping {
-    fun usesKanaCase(schemaId: String, asciiMode: Boolean): Boolean =
-        !asciiMode && com.kingzcheung.xime.settings.InputProfiles.describe(schemaId).capabilities.kanaCase
-
-    fun keyCode(key: String, shifted: Boolean): Int =
-        (if (shifted) key.uppercase() else key.lowercase()).first().code
+    fun usesKanaCase(schemaId: String, isAsciiMode: Boolean): Boolean = false
+    fun keyCode(key: String, isShifted: Boolean): Int =
+        if (isShifted) key.uppercase().firstOrNull()?.code ?: 0 else key.lowercase().firstOrNull()?.code ?: 0
 }

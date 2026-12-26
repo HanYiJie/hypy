@@ -94,23 +94,30 @@ internal fun allowOfflineSearchEntry(title: String, target: String, path: String
         "按设备推荐配置", "鸣谢", "开屏广告", "Rime 文件", "文件浏览",
         "仓颉", "注音", "笔画", "五笔", "小鹤音形", "公式手写", "中英释义", "释义词典",
         "日语手写", "插件市场", "已安装的插件",
+        "自动更新模型", "下载线路", "模型商店", "等连上 Wi-Fi", "获取语言包", "项目主页",
+        "维护者主页", "发布页", "鸣谢",
+        "无痕模式", "分体键盘", "右半边也放 G 键", "填满留空处", "跨端备份",
+        "开源仓库", "开发者主页",
+        "导入语言包", "日语输入", "日语手写", "假名", "更多语言",
+        "西班牙语", "德语", "法语", "意大利语", "俄语", "韩语", "越南语", "马来语",
     )
     if (title == "扩展" || " › 扩展" in path || path.endsWith(" › 扩展")) return false
-    if (hidden.any { it in blob }) return false
+    // 「笔画」本意挡笔画输入方案；辅助码页的笔画筛字要能搜到。
+    fun banned(token: String): Boolean =
+        if (token == "笔画" && "辅助码" in path) false else token in blob
+    if (hidden.any(::banned)) return false
     if ("细胞词库" in title || "导入的词库" in title || "自动更新词库" in title) return false
-    if (hidden.any { it in title }) return false
+    if (hidden.any { if (it == "笔画" && "辅助码" in path) false else it in title }) return false
     return true
 }
 
-/** 只对日语有用的设置项：没开日语时页面上不显示，搜索也不列（用户 11-22）。 */
+/** 日语相关设置已下线，搜索结果一律不列。 */
 internal val JAPANESE_ONLY_SEARCH_TITLES = setOf(
     "长音键", "假名方向提示", "拂动与假名提示",
     "日语输入", "假名输入直出", "假名直出默认片假名",
     "日语手写笔顺容错识别", "日语手写单字查字模式", "日语手写显示汉字读音",
     "日语候选显示读音", "日语词典查词",
 )
-internal fun withJapaneseState(results: List<SettingsSearchEntry>, japaneseOn: Boolean): List<SettingsSearchEntry> =
-    if (japaneseOn) results else results.filterNot { it.title in JAPANESE_ONLY_SEARCH_TITLES }
 
 /** 布局编辑器是独立的 Activity，不在设置的导航图里。 */
 internal const val SEARCH_TARGET_CUSTOM_LAYOUT = "activity:custom_layout"
@@ -128,10 +135,8 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
     val languages = "$input › 语言与方案"
     val chinesePath = "$languages › 中文输入"
     val englishPath = "$languages › 英文输入"
-    val japanesePath = "$languages › 日语输入"
     val chinese = SettingsRoutes.ChineseInput
     val english = SettingsRoutes.EnglishInput
-    val japanese = SettingsRoutes.JapaneseInput
     val layouts = "$input › 键盘布局"
     val qwertyPath = "$layouts › 26 键"
     val ninePath = "$layouts › 九键"
@@ -202,14 +207,6 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("希腊字母", chinesePath, chinese, "希腊 希腊字母 西塔 派 圆周率 阿尔法 贝塔 伽马 德尔塔 兰姆达 西格玛 欧米伽 xita pi alpha theta 数学符号 物理符号"),
         page("中文输入", languages, chinese, "中文 拼音 繁体 生僻字 日文汉字 韩文汉字 粤语字 时间日期 表情 符号名 化学式 希腊字母 纠错 模糊音 候选"),
         page("英文输入", languages, english, "英文 英语 网址 邮箱 自动空格 空格 邮箱后缀 西班牙语 拼错 纠错 大写"),
-        page("日语输入", languages, japanese, "日语 日文 假名 直出 片假名 平假名 五十音 长音键 日语手写 笔顺容错 MOJi 日语词典 查词 读音"),
-        SettingsSearchEntry("假名输入直出", japanesePath, japanese, "日语 假名 直出 直接输入 不转换 平假名 片假名 五十音 MOJi 查词", section = "假名输入"),
-        SettingsSearchEntry("假名直出默认片假名", japanesePath, japanese, "日语 片假名 平假名 假名直出 カタカナ ア あ", section = "假名输入"),
-        SettingsSearchEntry("日语手写笔顺容错识别", japanesePath, japanese, "日语手写 笔顺 倒笔顺 容错 2D 字形 新字体 常用汉字 人名用汉字 MOJi", section = "日语手写"),
-        SettingsSearchEntry("日语手写单字查字模式", japanesePath, japanese, "日语手写 单字 查字 停顿不清空 保留笔迹 MOJi", section = "日语手写"),
-        SettingsSearchEntry("日语手写显示汉字读音", japanesePath, japanese, "日语手写 汉字读音 假名 注音 音读 训读", section = "日语手写"),
-        SettingsSearchEntry("日语候选显示读音", japanesePath, japanese, "日语词典 日语候选 读音 假名 注释 释义", section = "日语词典"),
-        SettingsSearchEntry("日语词典查词", japanesePath, japanese, "日语词典 查词 MOJi 音读 训读 画数 JLPT 联想词", section = "日语词典"),
         SettingsSearchEntry("导入方案", languages, "languages", "导入 导入方案 rime 方案文件 压缩包 zip yaml 外部方案 第三方方案 自定义方案 万象 雾凇 白霜 怎么导入 导入在哪"),
         page("已安装的方案", languages, SettingsRoutes.Schema, "下载 导入 启停 方案 部署 输入资源 排序 方案资源 启用14键 中文14键"),
         page("双拼方案", languages, SettingsRoutes.DoublePinyin, "双拼 自定义双拼 首道双拼 小鹤双拼 自然码 智能ABC 拼音加加 微软双拼 分号 九键双拼 14键双拼 键位 韵母 零声母 新建 编辑 小鹤14 小鹤14键 双拼14键"),
@@ -240,9 +237,6 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("数字后标点自动半角", layouts, layoutIndex, "数字 标点 句号 逗号 冒号 顿号 小数点 千分位 半角 全角 自动半角 日语 退格"),
         SettingsSearchEntry("选完 Emoji 自动返回", layouts, layoutIndex, "表情 表情页 表情面板 自动返回 表情锁定 锁定表情 非锁定 解锁 回到打字 输入界面"),
         SettingsSearchEntry("回车发送", layouts, layoutIndex, "回车 发送 换行 enter 回车键发送消息 微信 QQ 直接发送 Ctrl+回车 Ctrl+Enter !@# 发不出去 发送不了 回车变空格 换行变空格"),
-        SettingsSearchEntry("分体键盘", layouts, layoutIndex, "分体 分离 拆分 平板 两手 双手 间距"),
-        SettingsSearchEntry("右半边也放 G 键", layouts, layoutIndex, "分体 右边 右手 G键 g 重复 两个G 双G 中排 对齐"),
-        SettingsSearchEntry("填满留空处", layouts, layoutIndex, "一体 一体式 镂空 中缝 两侧 空白 留空 透明 遮住 背景 连起来 分体"),
         SettingsSearchEntry("加宽按键", layouts, layoutIndex, "按键宽度 键宽 宽键 按键间距 键间距 间隙 缝 留白 边距 误触 按错 手机"),
         SettingsSearchEntry("合并键均匀排布", layouts, layoutIndex, "合并键 合并 14键 17键 18键 20键 自定义布局 键宽 均匀 等宽 单键 放宽 对齐 小屏 窄屏"),
         SettingsSearchEntry("注音键盘对齐排列", layouts, layoutIndex, "注音 大千 交错 交錯 对齐 對齊 直线型 直線 標準 标准 排列 ㄅㄆㄇㄈ ㄦ Gboard 台湾 注音键盘"),
@@ -459,10 +453,9 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("删字后给同音字", gestures, gesturePage, "退格 删除 删除键 删错 恢复 撤销 同音字 纠错", section = "删除键"),
         SettingsSearchEntry("联想方式", prediction, SettingsRoutes.SmartPrediction, "连续联想 单次联想 连续 单次 联想 推理 停止",
             anchor = "连续联想", section = "功能开关"),
-        SettingsSearchEntry("无痕模式", prediction, SettingsRoutes.SmartPrediction, "无痕 隐私 不学习 不记录 剪贴板 私密 密码"),
-        SettingsSearchEntry("删掉刚打的词不学习", prediction, SettingsRoutes.SmartPrediction, "自学习 学习 误触 怪词 删除 退格 删掉 不记 词库 调频", section = "无痕"),
-        SettingsSearchEntry("锁定词序", prediction, SettingsRoutes.SmartPrediction, "锁定词权 词权 词频 调频 固定 顺序 盲打 专业 不学习 候选顺序", section = "无痕"),
-        SettingsSearchEntry("学习标记", prediction, SettingsRoutes.SmartPrediction, "自造词 角标 标记 圆点 小圆点 点 铅笔 笔 图标 样式 学到的词 学过的词 用户词 隐藏 关闭 显示自造词角标", section = "无痕"),
+        SettingsSearchEntry("删掉刚打的词不学习", prediction, SettingsRoutes.SmartPrediction, "自学习 学习 误触 怪词 删除 退格 删掉 不记 词库 调频", section = "学习"),
+        SettingsSearchEntry("锁定词序", prediction, SettingsRoutes.SmartPrediction, "锁定词权 词权 词频 调频 固定 顺序 盲打 专业 不学习 候选顺序", section = "学习"),
+        SettingsSearchEntry("学习标记", prediction, SettingsRoutes.SmartPrediction, "自造词 角标 标记 圆点 小圆点 点 铅笔 笔 图标 样式 学到的词 学过的词 用户词 隐藏 关闭 显示自造词角标", section = "学习"),
         SettingsSearchEntry("用户学习数据", prediction, SettingsRoutes.SmartPrediction, "学习 记忆 个人语料 导出 导入 保存 统计 学习文件"),
         // 智能 › 手写
         SettingsSearchEntry("已安装的手写模型", handwriting, SettingsRoutes.Handwriting, "手写模型 公式 个人手写 下载 切换 删除"),
@@ -519,8 +512,6 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         page("插件市场", "$system › 扩展 › 插件", SettingsRoutes.MarketPlugins, "插件商店 下载 安装 API AI 帮写 回复 改写 润色"),
         page("已安装的插件", "$system › 扩展 › 插件", SettingsRoutes.Plugins, "插件 已安装 插件管理 文件导入 xipk"),
         page("已安装的模型", "$system › 扩展 › 模型", SettingsRoutes.ModelLocal, "模型 识字 手写 本地 下载 模型管理"),
-        SettingsSearchEntry("自动更新模型", "$system › 扩展 › 模型", SettingsRoutes.ModelLocal,
-            "模型 自动更新 新版本 升级 更新 Wi-Fi 手写 九键 整句模型 词组模型", section = "自动更新"),
         // 系统 › 备份与恢复
         SettingsSearchEntry("包含词库和学习记录", backup, SettingsRoutes.Backup, "包含个人词库与学习数据 个人词库 学习数据 自造词 调频 隐私"),
         SettingsSearchEntry("导出备份", backup, SettingsRoutes.Backup, "导出 备份 zip 换机 打字统计 统计备份 重装 回退", anchor = "手机备份（ZIP）"),
@@ -528,15 +519,12 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("包含剪贴板历史", backup, SettingsRoutes.Backup, "剪贴板 历史 备份 没固定 记录 一起备份", section = "备份内容"),
         SettingsSearchEntry("自定义按键备份", backup, SettingsRoutes.Backup, "自定义按键 按键备份 导出按键 导入按键 上下滑 角标 符号 滑动动作 侧栏 符号预设 保存符号预设 载入符号预设 cyime-keys"),
         SettingsSearchEntry("管理符号预设", backup, SettingsRoutes.Backup, "符号预设 保存符号预设 载入符号预设 存为版本 载入版本 命名版本 自定义按键 26键符号", section = "自定义按键备份"),
-        SettingsSearchEntry("跨端备份（JSON）", backup, SettingsRoutes.Backup, "跨端 同步 数据共享 迁移 词库 短语 选词记忆 外观 偏好 Windows Linux iOS 鸿蒙 JSON"),
         // 系统 › 性能与省电
         SettingsSearchEntry("性能档位", performance, SettingsRoutes.Performance, "档位 自动 推荐 高配 中配 低配 自定义 省电 配置高低 分数 当前位置 刻度", anchor = "档位"),
         SettingsSearchEntry("CPU 实测", performance, SettingsRoutes.Performance, "cpu 处理器 跑分 测速 重测 实测 档位 性能", section = "档位"),
         SettingsSearchEntry("防止被系统清理", performance, SettingsRoutes.Performance, "后台 清理 杀后台 被杀 保活 电池优化 白名单 自启动 掉线", section = "后台"),
         // 系统 › 关于 HyPy
-        SettingsSearchEntry("开源仓库", about, SettingsRoutes.About, "源码 源代码 github 仓库 开源 repository", section = "项目与开源"),
         SettingsSearchEntry("GitHub Issues", "$about › 问题反馈", SettingsRoutes.Feedback, "github issue issues 缺陷 bug 公开追踪 反馈 提单", section = "公开问题追踪"),
-        SettingsSearchEntry("开发者主页", about, SettingsRoutes.About, "作者 开发者 Cyletix github 主页", section = "项目与开源"),
         SettingsSearchEntry("使用文档", about, SettingsRoutes.About, "说明 帮助 文档 教程 用法", section = "更新与诊断"),
         SettingsSearchEntry("检查更新", about, SettingsRoutes.About, "更新 升级 新版本 最新版本 下载 安装 版本号"),
         SettingsSearchEntry("自动检查更新", about, SettingsRoutes.About, "自动 更新 升级 新版本 提醒"),
@@ -549,6 +537,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         page("问题反馈", about, SettingsRoutes.Feedback, "反馈 问题 bug 报错 日志 录日志 记录日志 复现 闪退 卡死 卡顿 上传 发给作者 一直记着 github issue"),
         page("日志查看器", about, SettingsRoutes.LogViewer, "日志 log 崩溃 错误"),
         page("存储空间", about, SettingsRoutes.StorageSpace, "存储 空间 本地存储 占用 清理 缓存 容量 内存 运行内存 RAM 释放 安装包 体积 录音 样本 手写模型"),
+        page("上屏同步", about, SettingsRoutes.CommitSync, "上屏同步 坚果云 上传 上帝之眼 待传 WebDAV commitsync"),
         // 入口在首页「智能」组最后一行（带开关，关了统计也在），标题栏右边的小字只在开着时显示。
         page("打字统计", smart, SettingsRoutes.TypingStats, "统计 字数 打字速度 码长 纠错 按错 首选率 称号 输入统计 统计备份 统计恢复 统计丢了"),
         SettingsSearchEntry("记录打字统计", "$smart › 打字统计", SettingsRoutes.TypingStats, "统计 记录 关闭统计 停止计数 字数 隐私"),
@@ -776,12 +765,9 @@ internal fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit,
 
 @Composable
 internal fun SettingsSearchResults(query: String, onOpen: (SettingsSearchEntry) -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     val english = com.kingzcheung.xime.ui.i18n.LocalUiTranslations.current
-    val results = withJapaneseState(
-        searchSettings(query, english = english),
-        com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context),
-    )
+    val results = searchSettings(query, english = english)
+        .filterNot { it.title in JAPANESE_ONLY_SEARCH_TITLES }
     if (results.isEmpty()) {
         Text("没有找到「$query」相关的设置", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))

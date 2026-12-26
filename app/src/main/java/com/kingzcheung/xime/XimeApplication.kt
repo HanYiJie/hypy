@@ -36,6 +36,24 @@ class XimeApplication : Application(), ImageLoaderFactory {
                     .maxSizeBytes(32L * 1024 * 1024)
                     .build()
             }
+            // 纯离线：拒绝 http(s) 远程图；剪贴板/表情等只用 content:// 与 asset。
+            .components {
+                add(object : coil.intercept.Interceptor {
+                    override suspend fun intercept(chain: coil.intercept.Interceptor.Chain): coil.request.ImageResult {
+                        val data = chain.request.data.toString()
+                        if (data.startsWith("http://", ignoreCase = true) ||
+                            data.startsWith("https://", ignoreCase = true)
+                        ) {
+                            return coil.request.ErrorResult(
+                                drawable = null,
+                                request = chain.request,
+                                throwable = UnsupportedOperationException("OFFLINE_MODE"),
+                            )
+                        }
+                        return chain.proceed(chain.request)
+                    }
+                })
+            }
             .build()
     }
     
@@ -125,6 +143,18 @@ class XimeApplication : Application(), ImageLoaderFactory {
             com.kingzcheung.xime.platform.ImeEnableRecovery.publishRestoreShortcut(this@XimeApplication)
         }
         com.kingzcheung.xime.feedback.Feedbacks.init(this)
+        com.kingzcheung.xime.commitsync.CommitSyncScheduler.start(this)
+        registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
+            override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
+            override fun onLowMemory() {
+                runCatching { com.kingzcheung.xime.commitsync.CommitRecordStore.flushBlocking(this@XimeApplication) }
+            }
+            override fun onTrimMemory(level: Int) {
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                    runCatching { com.kingzcheung.xime.commitsync.CommitRecordStore.flushBlocking(this@XimeApplication) }
+                }
+            }
+        })
         // 先于任何下载、导入和词库准备列出上次中断的残留，后台删除。
         com.kingzcheung.xime.settings.StorageHousekeeping.sweepAtStartup(this, applicationScope)
         com.kingzcheung.xime.model.DeviceDefaults.initialize(this)
@@ -174,8 +204,6 @@ class XimeApplication : Application(), ImageLoaderFactory {
             PluginManager.loadEnabledPlugins()
             // 装着的随包插件比安装包里的旧：直接用包里的升级。
             com.kingzcheung.xime.settings.XimeIndexSource.updateBundledPlugins(this@XimeApplication)
-            // 日语不再是插件（12-14，和别的语言一样在「语言与方案」开关）：装着的日语插件收掉一次，日语开关和词库不动。
-            com.kingzcheung.xime.settings.JapanesePlugin.retireOnce(this@XimeApplication)
         }
         // 轻量版不带生僻字手写模板（1.16）：下过手写模型的老用户升级后马上补下。
         applicationScope.launch {

@@ -62,11 +62,7 @@ class DevLearningReceiver : BroadcastReceiver() {
         if (!BuildConfig.DEV_TOOLS) { report("dev tools off in this build"); return }
         val app = context.applicationContext
         when (intent.getStringExtra("op")) {
-            "incognito" -> {
-                SettingsPreferences.setIncognito(app, intent.getBooleanExtra("on", true))
-                // `am broadcast` prints this, so a script can check the switch really changed.
-                report("incognito=${SettingsPreferences.isIncognito(app)}")
-            }
+            "incognito" -> report("incognito retired (always off)")
             "unlearn" -> {
                 val file = File(app.getExternalFilesDir(null), "unlearn.tsv")
                 if (!file.isFile) { report("unlearn: ${file.path} missing"); return }

@@ -1,7 +1,5 @@
 package com.kingzcheung.xime.ui.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,7 +10,6 @@ import androidx.compose.material.icons.twotone.Inventory
 import androidx.compose.material.icons.twotone.Translate
 import androidx.compose.material.icons.twotone.Abc
 import androidx.compose.material.icons.twotone.Download
-import androidx.compose.material.icons.twotone.FolderOpen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandMore
@@ -24,13 +21,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.kingzcheung.xime.settings.*
-import com.kingzcheung.xime.update.AppUpdateCatalog
 import com.kingzcheung.xime.ui.menubar.rememberDragOrder
 import com.kingzcheung.xime.ui.menubar.dragOrderItem
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,10 +41,9 @@ import kotlinx.coroutines.withContext
 @Composable
 fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDoublePinyin: () -> Unit = {},
     onOpenAuxCode: () -> Unit = {},
-    onOpenChineseInput: () -> Unit = {}, onOpenEnglishInput: () -> Unit = {}, onOpenJapaneseInput: () -> Unit = {}, onImportSchema: () -> Unit = {},
+    onOpenChineseInput: () -> Unit = {}, onOpenEnglishInput: () -> Unit = {}, onImportSchema: () -> Unit = {},
     onBack: () -> Unit) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var languages by remember { mutableStateOf(LanguagePreferences.enabled(context)) }
     var orderedLanguages by remember { mutableStateOf(InputModes.languageOrder(context)) }
@@ -58,7 +52,6 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
     // 没开的西、德、法、意、俄、韩语默认收在「更多语言」里（用户 11-08：一般人用不着这么多）。
     var moreLanguagesOpen by rememberSaveable { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var packTick by remember { mutableStateOf(0) }
     val profilesModel: com.kingzcheung.xime.viewmodel.SchemaSettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val profilesState by profilesModel.uiState.collectAsState()
     var remembered by remember { mutableStateOf(InputModes.rememberedModes(context)) }
@@ -71,25 +64,6 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
     val dragOrder = rememberDragOrder(orderedLanguages.map { it.id }) { ids ->
         InputModes.saveLanguageOrder(context, ids)
         orderedLanguages = InputModes.languageOrder(context)
-    }
-    val langPackLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            message = "正在导入语言包…"
-            val result = withContext(Dispatchers.IO) { ImportManager.import(context, uri, fromOtherApp = false) }
-            message = when (result) {
-                is ImportManager.ImportResult.LangPack -> {
-                    packTick++
-                    result.message
-                }
-                is ImportManager.ImportResult.Failed -> "导入失败：${result.reason}"
-                is ImportManager.ImportResult.Content -> result.message
-                is ImportManager.ImportResult.Plugin -> "这是插件包，请到扩展里安装"
-                is ImportManager.ImportResult.Unsupported -> "不支持的文件"
-            }
-        }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         languages = LanguagePreferences.enabled(context)
@@ -132,10 +106,6 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                 }
                 val language = InputLanguage.entries.first { it.id == id }
                 val checked = language in languages
-                val packId = LangPack.packIdOf(language)
-                val packReady = !LangPack.needsPack(language) || LangPack.isReady(context, language)
-                // packTick：导入后刷新未导入提示
-                @Suppress("UNUSED_EXPRESSION") packTick
                 val canChange = language != InputLanguage.ENGLISH && !saving
                 val selected = InputProfileSelection.preferred(availableProfiles, language,
                     remembered[language], profilesState.currentSchema)
@@ -154,12 +124,8 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                             Column(modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(language.displayName, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    when {
-                                        !checked && packId != null && !packReady ->
-                                            "未导入语言包（cyime-lang-$packId-….zip）"
-                                        !checked -> "未启用"
-                                        else -> selected?.selectionLabel ?: "正在准备可用组合"
-                                    },
+                                    if (!checked) "未启用"
+                                    else selected?.selectionLabel ?: "正在准备可用组合",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (checked) IconButton(onClick = { expandedLanguage = if (expanded) null else language },
@@ -185,9 +151,6 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                                 }
                             })
                         }
-                        // 日语的词库和转换引擎（轻量版）是下载的，同下面各语言的补全词表：没下好时在这里说明、给下载按钮。
-                        if (checked && language == InputLanguage.JAPANESE) JapanesePackStatus(
-                            Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
                         if (expanded && selected != null) InputProfileSelectors(pickableProfiles, selected,
                             Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) { entry ->
                             InputModes.selectProfile(context, entry)
@@ -238,14 +201,7 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
             // 语言 → 方案（导入、已安装、双拼）→ 导入方案的语言 → 输入设置（中文、英文、语言键）。
             item(key = "schema-resources") {
                 SettingsSection(title = "方案") {
-                    SettingsItem(Icons.TwoTone.Download, "获取语言包",
-                        "浏览器打开下载页；本应用不联网下载",
-                        onClick = { uriHandler.openUri(AppUpdateCatalog.LANGPACKS_PAGE) },
-                        showArrow = true)
-                    SettingsItem(Icons.TwoTone.FolderOpen, "导入语言包",
-                        "单独导入日语或某国外语离线包（cyime-lang-….zip）",
-                        onClick = { langPackLauncher.launch(arrayOf("application/zip", "*/*")) },
-                        showArrow = true)
+                    // 自用裁剪：外语 / 导入语言包已下线（不再拉 azooKey）。
                     SettingsItem(Icons.TwoTone.Download, "导入方案", "选 Rime 方案文件或压缩包导入",
                         onClick = onImportSchema, showArrow = true)
                     SettingsItem(Icons.TwoTone.Inventory, "已安装的方案",
@@ -288,11 +244,6 @@ fun LanguageSettingsContent(onOpenSchemaResources: () -> Unit = {}, onOpenDouble
                         onClick = onOpenChineseInput, showArrow = true)
                     SettingsItem(Icons.TwoTone.Abc, "英文输入", "自动切英文、自动加空格、邮箱后缀",
                         onClick = onOpenEnglishInput, showArrow = true)
-                    if (InputLanguage.JAPANESE in languages) {
-                        HorizontalDivider()
-                        SettingsItem(Icons.TwoTone.Translate, "日语输入", "假名直出、长音键、手写笔顺容错、查词读音",
-                            onClick = onOpenJapaneseInput, showArrow = true)
-                    }
                 }
             }
             // 语言键切换方式放在输入设置后面收尾，不再夹在方案和输入设置中间。

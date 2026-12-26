@@ -51,9 +51,14 @@ object ModelAutoUpdater {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, true)
+    fun isEnabled(context: Context): Boolean =
+        !OfflineEdition.BLOCK_NETWORK_DOWNLOADS && prefs(context).getBoolean(KEY_ENABLED, false)
 
     fun setEnabled(context: Context, enabled: Boolean) {
+        if (OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            prefs(context).edit().putBoolean(KEY_ENABLED, false).apply()
+            return
+        }
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
         if (enabled) start(context, force = true)
     }

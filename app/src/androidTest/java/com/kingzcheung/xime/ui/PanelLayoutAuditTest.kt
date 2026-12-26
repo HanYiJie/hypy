@@ -146,7 +146,7 @@ class PanelLayoutAuditTest {
             val labelNode = rule.onNodeWithTag("keyboard-opacity-overlay-label", useUnmergedTree = true)
             labelNode.assertIsDisplayed()
             val label = labelNode.fetchSemanticsNode().boundsInRoot
-            val buttons = listOf("重置", "悬浮键盘", "分体键盘", "确认")
+            val buttons = listOf("重置", "悬浮键盘", "确认")
                 .map { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot }
             val actions = rule.onNodeWithTag("keyboard-resize-actions", useUnmergedTree = true)
                 .fetchSemanticsNode().boundsInRoot

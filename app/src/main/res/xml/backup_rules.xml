@@ -23,4 +23,7 @@
     <exclude domain="sharedpref" path="clipboard_images.xml" />
     <exclude domain="sharedpref" path="windows_device_pairing.xml" />
     <exclude domain="sharedpref" path="webdav_sync.xml" />
+    <!-- 上屏词 WebDAV：本地密文与 deviceId/pending，勿进云备份 -->
+    <exclude domain="file" path="commitsync" />
+    <exclude domain="sharedpref" path="commitsync.xml" />
 </full-backup-content>

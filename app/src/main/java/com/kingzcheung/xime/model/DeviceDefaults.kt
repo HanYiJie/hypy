@@ -120,6 +120,7 @@ object DeviceDefaults {
 
     private fun stripLeanCapabilities(context: Context) {
         // 能力已永久删除；工具栏旧 id 在 migrateLeanEdition 里剥掉。
+        ModelAutoUpdater.setEnabled(context, false)
     }
 
     private const val LEAN_MIGRATED = "lean_edition_migrated_v3"

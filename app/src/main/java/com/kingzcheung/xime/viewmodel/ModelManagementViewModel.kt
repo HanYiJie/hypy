@@ -68,12 +68,14 @@ data class ModelManagementUiState(
         }
 }
 
-/** 精简离线版不提供下载的语音 / OCR / 翻译等模型。 */
+/** 精简离线版不提供下载的语音 / OCR / 翻译 / 日语与字母外语词表等模型。 */
 private fun leanHiddenModel(model: com.kingzcheung.xime.model.ModelInfo): Boolean {
     if (model.category == com.kingzcheung.xime.model.ModelCategory.ASR ||
         model.category == com.kingzcheung.xime.model.ModelCategory.SPEAKER) return true
+    if (model.category == com.kingzcheung.xime.model.ModelCategory.LANGUAGE) return true
     return model.id.startsWith("translate-") ||
         model.id.startsWith("ocr-") ||
+        model.id.startsWith("japanese-") ||
         model.id == "speaker-campplus-zh"
 }
 
@@ -149,11 +151,17 @@ class ModelManagementViewModel(application: Application) : AndroidViewModel(appl
 
     private suspend fun refreshFromRemote() {
         _uiState.update { it.copy(isLoading = true) }
-        ModelManager.loadFromRemote(context)
+        if (!com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            ModelManager.loadFromRemote(context)
+        }
         loadModels()
     }
 
     fun refresh() {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            refreshDownloadedState()
+            return
+        }
         // 连点防抖：刷新进行中忽略后续点击（重复拉取网络 index 徒增开销）
         if (_uiState.value.isLoading) return
         viewModelScope.launch {
@@ -182,6 +190,10 @@ class ModelManagementViewModel(application: Application) : AndroidViewModel(appl
      * 先弹提示（[pendingReplace]），不直接下载：以前下载完装不上，按钮又回到「获取」，用户看不出原因。
      */
     fun downloadModel(modelId: String, version: ModelVersion? = null, replaceUnknown: Boolean = false) {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            _uiState.update { it.copy(toastMessage = "本版为纯离线，不支持联网下载；请用安装包内置或本地导入") }
+            return
+        }
         val index = _uiState.value.models.indexOfFirst { it.model.id == modelId }
         if (index < 0) return
         val unknown = _uiState.value.models[index].unknownFiles

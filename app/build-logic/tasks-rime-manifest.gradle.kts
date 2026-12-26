@@ -16,16 +16,19 @@ val ignoredNames = setOf(
     "cyime_zhuyin.schema.yaml", "cyime_zhuyin_phrase.dict.yaml",
     "stroke.schema.yaml", "stroke.dict.yaml", "stroke_phrase.dict.yaml", "stroke_phrase.schema.yaml",
 )
-// The elder package leaves the Japanese and the letter-language (Spanish, German…) assets out of the APK, so out of the manifest too.
+// 长辈包 / HyPy 纯离线：不带日语与字母外语资源，清单也不列；不依赖会联网的 prepareJapaneseDictionaries。
 val elder = providers.gradleProperty("elderEdition").orNull == "true"
+val skipForeignAssets = true // HyPy 自用裁剪：与 OFFLINE_MODE 一致，始终跳过日语/字母外语资产
 val prepareRimeManifest by tasks.registering {
-    dependsOn("prepareChineseDictionaries", "prepareJapaneseDictionaries")
+    dependsOn("prepareChineseDictionaries")
     inputs.property("elder", elder)
+    inputs.property("skipForeignAssets", skipForeignAssets)
     inputs.files(roots.map { it.second })
     outputs.dir(manifestOutput)
     doLast {
         val entries = sortedMapOf<String, String>()
-        for ((assetRoot, root) in roots) if (!(elder && assetRoot in setOf("rime_japanese", "rime_letters"))) root.walkTopDown().filter { it.isFile }.forEach { source ->
+        val skipForeign = skipForeignAssets || elder
+        for ((assetRoot, root) in roots) if (!(skipForeign && assetRoot in setOf("rime_japanese", "rime_letters"))) root.walkTopDown().filter { it.isFile }.forEach { source ->
             val relative = source.relativeTo(root).invariantSeparatorsPath
             val baseName = relative.substringAfterLast('/')
             if (baseName in ignoredNames) return@forEach

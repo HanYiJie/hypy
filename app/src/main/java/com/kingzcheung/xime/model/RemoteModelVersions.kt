@@ -74,6 +74,7 @@ internal object RemoteModelVersions {
 
     /** 联网读一次目录并存下来；刚读过、读不到时返回 null（照旧用手上的）。 */
     fun refresh(context: Context): List<ModelInfo>? {
+        if (OfflineEdition.BLOCK_NETWORK_DOWNLOADS) return null
         val now = SystemClock.elapsedRealtime()
         if (lastFetch != 0L && now - lastFetch < MIN_INTERVAL_MS) return null
         lastFetch = now

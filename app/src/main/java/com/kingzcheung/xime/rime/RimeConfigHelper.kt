@@ -117,8 +117,7 @@ object RimeConfigHelper {
         val cellPending = false
         val modelPending = runCatching { com.kingzcheung.xime.model.CandidateModelAssets.hasPendingInstall(context) }
             .getOrDefault(true)
-        val jpPending = runCatching { com.kingzcheung.xime.settings.JapanesePack.hasPendingDictionaryInstall(context) }
-            .getOrDefault(true)
+        val jpPending = false
         return shouldUseColdStartFastPath(
             deploymentDone = SettingsPreferences.isDeploymentDone(context),
             storedHashNotEmpty = SettingsPreferences.getDeploymentHash(context).isNotEmpty(),
@@ -156,7 +155,6 @@ object RimeConfigHelper {
         // 每一步也报给 PreparationProgress，设置向导显示第几步、在做什么（11-20 用户卡在「正在准备词库」不知道在干什么）。
         val t0 = android.os.SystemClock.elapsedRealtime()
         if (canUseColdStartFastPath(context)) {
-            runCatching { com.kingzcheung.xime.settings.JapanesePack.exportLibraryPath(context) }
             PreparationProgress.enter(PreparationProgress.Step.ENGINE)
             RimeEngine.getInstance().initialize(
                 RimePaths.user(context).absolutePath,
@@ -425,15 +423,6 @@ object RimeConfigHelper {
             ExtendedHanziGlyphs.prepare(rimeDir, android.os.Build.FINGERPRINT) { paint.hasGlyph(it) }
         } catch (e: Exception) {
             FileLogger.e(TAG, "Cannot check optional character glyphs", e)
-        }
-        // 日语词典装不上只影响日语转换，不能连累其它输入方案启动。
-        // 词典和引擎在安装包里或是「日语」插件下载的（JapanesePack）；告诉日语翻译器下载的引擎在哪。
-        PreparationProgress.touch("安装日语词典")
-        try {
-            com.kingzcheung.xime.settings.JapanesePack.exportLibraryPath(context)
-            com.kingzcheung.xime.settings.JapanesePack.installDictionary(context)
-        } catch (e: Exception) {
-            FileLogger.e(TAG, "Failed to install the Japanese dictionary", e)
         }
         // Optional downloads become available at the normal engine initialization boundary.
         // Never restart or replay an active editor merely because a model download finished.

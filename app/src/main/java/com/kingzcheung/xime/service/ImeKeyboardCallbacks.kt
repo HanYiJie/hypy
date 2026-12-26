@@ -127,15 +127,12 @@ internal fun rememberImeKeyboardCallbacks(
                         !semicolonCode && service.keyRouter.schemeCodeKey(key) == null
                     // 第三方方案字母表里的符号（声笔的 ; ' , . /）是编码键：交给按键队列送进 Rime（#87）。
                     val schemeCode = if (numberPanel) null else service.keyRouter.schemeCodeKey(key)
-                    // 日语 26 键的长音键（键面 ー）送 -：和字母一样进罗马字转换（ko-hi- → コーヒー），不当标点直接上屏。
-                    val choonpu = !numberPanel && japaneseChoonpuIsCode(key, service.uiState.value.isAsciiMode,
-                        service.uiState.value.inputProfile)
                     // 注音键盘的轻声 ˙ 是修饰符号，不能按标点上屏（见 zhuyinKeyIsCode）。
                     val zhuyinKey = !numberPanel && zhuyinKeyIsCode(key, service.uiState.value.isAsciiMode,
                         service.uiState.value.inputProfile)
                     if (schemeCode != null) {
                         service.keyRouter.handleKeyPress(schemeCode, false)
-                    } else if (choonpu || zhuyinKey) {
+                    } else if (zhuyinKey) {
                         service.keyRouter.handleKeyPress(key, false)
                     } else if (semicolonIdlePunctuation) {
                         service.textCommit.commitLiteralText(service.keyRouter.semicolonPunctuation(), preserveWidth = true)
@@ -152,14 +149,6 @@ internal fun rememberImeKeyboardCallbacks(
                             mergedKey = mergedKey, customSwipe = swipe?.takeIf { it.matches(key, isShifted, service.uiState.value) })
                     }
                 }
-            },
-            onJapaneseKanaAction = kana@{ action ->
-                if (service.inputReadiness.ticket() == null) return@kana
-                val input = (action as? com.kingzcheung.xime.ui.keyboard.JapaneseKanaAction.Input)?.romaji
-                if (input in listOf(",", ".", "?", "!", "/", "(", ")")) {
-                    val punctuation = when (input) { "," -> "、"; "." -> "。"; "/" -> "・"; else -> input!! }
-                    service.textCommit.commitLiteralText(punctuation)
-                } else service.schemaController.handleJapaneseKanaAction(action)
             },
             onKeyPressDown = { key ->
                 service.keyRouter.cancelPendingSendFallback()

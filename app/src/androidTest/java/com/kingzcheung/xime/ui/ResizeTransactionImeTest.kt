@@ -226,47 +226,16 @@ class ResizeTransactionImeTest {
         assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
     }
 
-    @Test fun cancelRestoresSplitAndSavedGeometryAfterLivePreview() {
+    @Test fun splitKeyboardEntryIsRetiredFromResizePanel() {
+        // 自用裁剪：调节面板不再提供分体；偏好恒为关。
         chooseMode(InputModes.ENGLISH)
         rule.onNodeWithContentDescription("键盘调节").performClick()
-        rule.onNodeWithTag("keyboard-resize-split-button", useUnmergedTree = true).performClick()
-        rule.waitUntil(3000) { SettingsPreferences.isSplitKeyboardEnabled(context) }
-        rule.onNodeWithTag("split-keyboard-gap", useUnmergedTree = true).assertExists()
-        rule.onNodeWithTag("keyboard-resize-frame", useUnmergedTree = true).performTouchInput {
-            down(Offset(width / 2f, 4f)); moveBy(Offset(0f, -35f), 80); up()
-        }
-        rule.onNodeWithTag("keyboard-opacity-slider", useUnmergedTree = true).performSemanticsAction(SemanticsActions.SetProgress) { it(0.6f) }
-        // 10-21 起调透明度不再进「返回/完成」的编辑态，没有要退出的，接着点悬浮。
-        rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).performClick()
-        rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).assertExists()
-        shell("input keyevent KEYCODE_BACK")
-        rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-split-button").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("keyboard-resize-split-button", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("分体键盘").assertDoesNotExist()
         assertFalse(SettingsPreferences.isSplitKeyboardEnabled(context))
-        assertFalse(SettingsPreferences.isFloatingMode(context, landscape))
-        assertEquals(initialHeight, SettingsPreferences.getKeyboardHeightDp(context, landscape))
-        assertEquals(initialOpacity, SettingsPreferences.getKeyboardOpacity(context), 0f)
-        rule.onNodeWithTag("split-keyboard-gap", useUnmergedTree = true).assertDoesNotExist()
-        rule.onNodeWithTag("floating-keyboard-card", useUnmergedTree = true).assertDoesNotExist()
-        rule.runOnUiThread { assertTrue("cancel must leave editor focused", editor.hasFocus()) }
-    }
-
-    @Test fun confirmKeepsSplitAcrossKeyboardHideAndShow() {
-        chooseMode(InputModes.ENGLISH)
-        rule.onNodeWithContentDescription("键盘调节").performClick()
-        rule.onNodeWithTag("keyboard-resize-split-button", useUnmergedTree = true).performClick()
-        rule.onNodeWithContentDescription("确认").performClick()
-        rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-split-button").fetchSemanticsNodes().isEmpty() }
-        assertTrue(SettingsPreferences.isSplitKeyboardEnabled(context))
-        rule.onNodeWithTag("split-keyboard-gap", useUnmergedTree = true).assertIsDisplayed()
-        rule.runOnUiThread { inputMethodManager.hideSoftInputFromWindow(editor.windowToken, 0) }
-        instrumentation.waitForIdleSync()
-        rule.runOnUiThread { editor.requestFocus(); inputMethodManager.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT) }
-        rule.waitUntil(5000) { rule.onAllNodesWithTag("split-keyboard-gap").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithContentDescription("键盘调节").performClick()
-        rule.onNodeWithTag("keyboard-resize-split-button", useUnmergedTree = true).assertIsSelected()
         shell("input keyevent KEYCODE_BACK")
-        rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-split-button").fetchSemanticsNodes().isEmpty() }
-        assertTrue("cancel a later transaction must preserve previously confirmed split", SettingsPreferences.isSplitKeyboardEnabled(context))
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("keyboard-resize-frame", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        rule.runOnUiThread { assertTrue("cancel must leave editor focused", editor.hasFocus()) }
     }
 
     @Test fun fixedWidthAndAlignmentSurviveHideAndCancel() {

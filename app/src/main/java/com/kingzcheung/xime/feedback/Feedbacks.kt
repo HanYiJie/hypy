@@ -340,6 +340,7 @@ object Feedbacks {
     /** 上传，成功后把带上的几段标成「已上传」（7 天后自动删）。失败抛异常，页面提示改用分享。 */
     @WorkerThread
     fun upload(context: Context, report: FeedbackReport, appVersion: String) {
+        check(ContribUpload.available()) { "本版为纯离线，不支持上传" }
         check(consented(context)) { "还没同意" }
         val body = report.toUploadJson(writerId(context), appVersion, System.currentTimeMillis()).toByteArray(Charsets.UTF_8)
         ContribUpload.post(ContribUpload.gzip(body), "${FeedbackReport.FORMAT}/${FeedbackReport.VERSION}", writerId(context), appVersion)

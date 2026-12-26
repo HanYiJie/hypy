@@ -25,10 +25,10 @@ object HandwritingContribution {
     const val STORE_NAME = "handwriting_contribute"
 
     /**
-     * 手写、词库与滑行练习共用的魔搭创空间接收端，按请求头区分格式。
+     * 手写、词库与滑行练习共用的接收端；纯离线版留空，禁止上传。
      * 手写按 [TrainingSampleCodec.FORMAT] 发送，gzip 后不超过 [MAX_UPLOAD_BYTES]。
      */
-    const val UPLOAD_URL = "https://cyletix-cyime-contribute.ms.show/upload"
+    const val UPLOAD_URL = ""
 
     const val MAX_UPLOAD_BYTES = 8L * 1024 * 1024
 
@@ -43,7 +43,8 @@ object HandwritingContribution {
     private const val ASSET = "handwriting/contribute_prompts.tsv"
     private const val PREFS = "handwriting_contribute"
 
-    fun uploadAvailable(): Boolean = UPLOAD_URL.isNotEmpty()
+    fun uploadAvailable(): Boolean =
+        !com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS && UPLOAD_URL.isNotEmpty()
 
     /**
      * 这个人的题：常用字、生僻字、两字词按 [writerId] 打乱穿插，每个人不一样，几千道写不完（见 [ContributePromptDeck]）。
@@ -133,14 +134,17 @@ object HandwritingContribution {
         }
     }
 
-    private fun limits(appVersion: String): Limits = runCatching {
-        val request = Request.Builder().url(endpoint.removeSuffix("upload")).header("User-Agent", "CyIME/$appVersion").get().build()
-        client.newCall(request).execute().use { r ->
-            val o = JSONObject(r.body.string())
-            val base = Limits()
-            Limits(o.optInt("max_label", base.label), o.optInt("max_strokes", base.strokes), o.optInt("max_points", base.points))
-        }
-    }.getOrElse { Limits() }
+    private fun limits(appVersion: String): Limits {
+        if (!uploadAvailable()) return Limits()
+        return runCatching {
+            val request = Request.Builder().url(endpoint.removeSuffix("upload")).header("User-Agent", "CyIME/$appVersion").get().build()
+            client.newCall(request).execute().use { r ->
+                val o = JSONObject(r.body.string())
+                val base = Limits()
+                Limits(o.optInt("max_label", base.label), o.optInt("max_strokes", base.strokes), o.optInt("max_points", base.points))
+            }
+        }.getOrElse { Limits() }
+    }
 
     /**
      * 自用包里「手写训练」一页两用：记住上次停在贡献题还是训练题库，下次进来接着写。
@@ -203,7 +207,7 @@ object HandwritingContribution {
      * 服务器收不了的条目（[Limits]）不放进请求，记下 id 留着，不再让一条卡住后面所有的；接收端放宽后下次补传。
      */
     fun upload(context: Context, samples: File, appVersion: String): UploadResult {
-        check(uploadAvailable()) { "还不能上传" }
+        if (!uploadAvailable()) return UploadResult(0, 0)
         check(consented(context)) { "还没同意" }
         val lines = if (samples.isFile) samples.readLines(Charsets.UTF_8).filter { it.isNotBlank() } else emptyList()
         val limits = limits(appVersion)
@@ -236,6 +240,7 @@ object HandwritingContribution {
         ?.takeIf { it.isNotEmpty() } ?: line.hashCode().toString()
 
     private fun post(context: Context, batch: List<String>, appVersion: String) {
+        if (!uploadAvailable()) return
         val body = gzip(batch.joinToString("\n", postfix = "\n", transform = ::licensedSample).toByteArray(Charsets.UTF_8))
         check(body.size <= MAX_UPLOAD_BYTES) { "样本太多，请先分享文件" }
         val request = Request.Builder().url(endpoint)

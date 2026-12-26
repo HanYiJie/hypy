@@ -50,6 +50,10 @@ object SchemaConfigHelper {
     }
 
     suspend fun downloadSchema(context: Context, schemaId: String): Boolean {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            Log.w(TAG, "纯离线：拒绝下载方案 $schemaId")
+            return false
+        }
         return withContext(Dispatchers.IO) {
             try {
                 val rimeDir = File(context.filesDir, "rime")
@@ -64,10 +68,10 @@ object SchemaConfigHelper {
                 Log.i(TAG, "Downloading schema: $schemaId from $baseUrl")
 
                 val schemaUrl = "$baseUrl/$schemaId.schema.yaml"
-                downloadFile(schemaUrl, File(rimeDir, "$schemaId.schema.yaml"))
+                if (!downloadFile(schemaUrl, File(rimeDir, "$schemaId.schema.yaml"))) return@withContext false
 
                 val dictUrl = "$baseUrl/$schemaId.dict.yaml"
-                downloadFile(dictUrl, File(rimeDir, "$schemaId.dict.yaml"))
+                if (!downloadFile(dictUrl, File(rimeDir, "$schemaId.dict.yaml"))) return@withContext false
 
                 Log.i(TAG, "Schema $schemaId downloaded successfully")
                 true
@@ -78,7 +82,9 @@ object SchemaConfigHelper {
         }
     }
 
-    private fun downloadFile(url: String, targetFile: File) {
+    /** @return false 表示未下载（含纯离线拒绝）；不抛异常。 */
+    private fun downloadFile(url: String, targetFile: File): Boolean {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) return false
         val connection = URL(url).openConnection()
         connection.connectTimeout = 30000
         connection.readTimeout = 60000
@@ -87,9 +93,11 @@ object SchemaConfigHelper {
                 input.copyTo(output)
             }
         }
+        return true
     }
 
     suspend fun downloadMissingSchemas(context: Context): List<String> {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) return emptyList()
         val downloaded = mutableListOf<String>()
         val schemaListIds = parseSchemaListFromDefault(context)
         for (schemaId in schemaListIds) {

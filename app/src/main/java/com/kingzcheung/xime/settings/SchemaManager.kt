@@ -1068,6 +1068,28 @@ object SchemaManager {
     internal val BUILTIN_SCHEMAS = CyimeInputDefaults.recommended
 
     /**
+     * 纯离线 / 长辈包已下线的方案：日语、字母外语。旧偏好里还挂着时去掉，
+     * 避免部署一直报「没有 xxx.schema.yaml」（APK 不再打包这些资源）。
+     */
+    private fun retiredOfflineSchemas(): Set<String> = buildSet {
+        addAll(listOf("japanese", "japanese_kana", "jaroomaji"))
+        addAll(LetterLanguage.schemaIds)
+    }
+
+    /** 离线版从启用列表去掉已下线方案；有改动时写回，并纠正当前方案。 */
+    private fun dropRetiredOfflineSchemas(context: Context, enabled: List<String>): List<String> {
+        if (!(com.kingzcheung.xime.BuildConfig.OFFLINE_MODE || com.kingzcheung.xime.BuildConfig.ELDER)) return enabled
+        val retired = retiredOfflineSchemas()
+        val kept = enabled.filterNot { it in retired }.ifEmpty { BUILTIN_SCHEMAS }
+        if (kept != enabled) setEnabledSchemas(context, kept)
+        val current = SettingsPreferences.getCurrentSchema(context)
+        if (current in retired) {
+            SettingsPreferences.setCurrentSchema(context, kept.firstOrNull() ?: BUILTIN_SCHEMAS.first())
+        }
+        return kept
+    }
+
+    /**
      * 内置方案补齐（纯函数）：用户启用列表尾部按 [BUILTIN_SCHEMAS] 顺序追加缺失项，
      * 用户已有顺序与选择保持不变；无缺失时原样返回。
      *
@@ -1124,10 +1146,10 @@ object SchemaManager {
                 SettingsPreferences.getPrefsPublic(context).edit()
                     .putBoolean("japanese_schemas_added_v1", true)
                     .putBoolean("cyime_chinese_defaults_v1", true).apply()
-                return fallback
+                return dropRetiredOfflineSchemas(context, fallback)
             }
             if (schemas == null) {
-                return initializeEnabledSchemas(context)
+                return dropRetiredOfflineSchemas(context, initializeEnabledSchemas(context))
             }
             if (schemas.isNotEmpty()) {
                 // 内置方案补齐只执行一次（新版本首次运行，治老版本升级残留：
@@ -1145,7 +1167,7 @@ object SchemaManager {
                     SettingsPreferences.setBuiltinSchemasMerged(context, true)
                     m
                 }
-                return ChineseSchemas.addOnFirstUpgrade(context, merged)
+                return dropRetiredOfflineSchemas(context, ChineseSchemas.addOnFirstUpgrade(context, merged))
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read custom.yaml", e)
@@ -1530,6 +1552,9 @@ object SchemaManager {
         expectedSha256: String? = null,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): DownloadResult = withContext(Dispatchers.IO) {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            return@withContext DownloadResult(false)
+        }
         val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Xime:SchemaDownload")
         wakeLock.setReferenceCounted(false)
@@ -1635,6 +1660,10 @@ object SchemaManager {
         archiveName: String? = null,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Boolean = withContext(Dispatchers.IO) {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            Log.w(TAG, "纯离线：拒绝 importFromUrl")
+            return@withContext false
+        }
         try {
             val fileName = archiveName ?: url.substringAfterLast("/").takeIf { it.isNotBlank() }
                 ?: "download"

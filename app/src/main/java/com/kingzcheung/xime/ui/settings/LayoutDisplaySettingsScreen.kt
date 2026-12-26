@@ -193,24 +193,8 @@ private fun LayoutDisplayPage(
                 })
             }
             if (page == null) item {
-                SettingsSection(title = "分体与键宽", content = {
-                    val split = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().splitKeyboardEnabled
-                    SettingsToggleItem(SplitKeyboardIcon, "分体键盘",
-                        "26 键和 14 键分成左右两半，九键分成数字和字母两半；竖屏不分，折叠屏展开时可以分",
-                        checked = split, onCheckedChange = { SettingsPreferences.setSplitKeyboardEnabled(context, it) })
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    val rightG = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().splitRightG
-                    SettingsToggleItem(Icons.TwoTone.Keyboard, "右半边也放 G 键",
-                        "分体时右半边也有一个 G 键",
-                        checked = rightG, onCheckedChange = { SettingsPreferences.setSplitRightGEnabled(context, it) },
-                        lockMessage = if (split) null else "打开上面的「分体键盘」后可用")
-                    if (split) SplitRightGLegend(rightG)
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    val filled = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().fillBlankAreas
-                    SettingsToggleItem(Icons.TwoTone.FormatColorFill, "填满留空处",
-                        "用键盘背景填满分体中缝和两侧空白",
-                        checked = filled, onCheckedChange = { SettingsPreferences.setKeyboardBlankFilled(context, it) })
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                // 自用裁剪：分体键盘 / 右半边 G / 填满留空处已下线；键宽相关仍保留。
+                SettingsSection(title = "键宽", content = {
                     val wideKeys = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().wideKeys
                     SettingsToggleItem(Icons.TwoTone.Straighten, "加宽按键",
                         "缩小边距和键缝，按键更宽",
@@ -219,10 +203,8 @@ private fun LayoutDisplayPage(
                     val evenMerged = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().evenMergedKeys
                     SettingsToggleItem(Icons.TwoTone.ViewWeek, "合并键均匀排布",
                         "14 键等合并键布局里，各键宽度更均匀",
-                        checked = evenMerged, onCheckedChange = { SettingsPreferences.setEvenMergedKeysEnabled(context, it) },
-                        // 分体按 26 键中线拆左右，均匀排布在分体时不起作用：置灰并说明，不让它看着开着却没用。
-                        lockMessage = if (split) "关闭「分体键盘」后可用" else null)
-                    if (!split) EvenMergedKeysLegend(evenMerged)
+                        checked = evenMerged, onCheckedChange = { SettingsPreferences.setEvenMergedKeysEnabled(context, it) })
+                    EvenMergedKeysLegend(evenMerged)
                     // 注音键盘两种排法（#271/#272、注音用户 11-26，同 Gboard「交错排列的注音键盘」开关）：只在开了注音时显示。
                     if (remember(context) { com.kingzcheung.xime.settings.SchemaManager.isSchemaEnabled(context, "cyime_zhuyin") }) {
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))

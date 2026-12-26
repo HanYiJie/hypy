@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.twotone.NewReleases
@@ -37,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -49,7 +47,6 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.BuildConfig
-import com.kingzcheung.xime.model.DownloadMirrors
 import com.kingzcheung.xime.update.AppUpdateCatalog
 import com.kingzcheung.xime.update.ReleaseNote
 import com.kingzcheung.xime.update.ReleaseNoteMarkdown
@@ -62,7 +59,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ReleaseNotesContent(onBack: () -> Unit) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val current = BuildConfig.VERSION_NAME
     var notesPrompt by remember { mutableStateOf(ReleaseNotes.isPromptEnabled(context)) }
     // 先记下打开前看到哪一版，再记成已看过：首页提示随之消失。
@@ -71,7 +67,6 @@ fun ReleaseNotesContent(onBack: () -> Unit) {
     val notes by produceState<List<ReleaseNote>?>(null) {
         value = withContext(Dispatchers.IO) { ReleaseNotes.load(context) }
     }
-    val releasesPage = AppUpdateCatalog.releasesPage(DownloadMirrors.prefersDomestic(context))
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -114,29 +109,16 @@ fun ReleaseNotesContent(onBack: () -> Unit) {
             }
             if (list.none { it.version == current }) {
                 SettingsSection(title = "HyPy $current") {
-                    SettingsListRow("这一版的说明没有带在安装包里", "前往发布页查看",
-                        Modifier.clickable { uriHandler.openUri(releasesPage) }) { OpenIcon() }
+                    SettingsListRow("这一版的说明没有带在安装包里", "纯离线不打开发布页外链")
                 }
             }
             list.forEach { note ->
                 ReleaseNoteCard(note, current, initiallyExpanded = note.version in expandedAtOpen)
             }
-            Column {
-                SettingsSection(title = "更早的版本") {
-                    SettingsListRow("发布页", "全部版本的说明和安装包",
-                        Modifier.clickable { uriHandler.openUri(releasesPage) }) { OpenIcon() }
-                }
-            }
+            SettingsNote("纯离线：不打开发布页外链。")
             Spacer(Modifier.height(16.dp))
         }
     }
-}
-
-@Composable
-private fun OpenIcon() {
-    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(end = 12.dp).size(18.dp))
 }
 
 @Composable

@@ -25,12 +25,14 @@ object ContribUpload {
      */
     const val RECEIVER_READY = false
 
-    fun available(): Boolean = RECEIVER_READY && URL.isNotEmpty()
+    fun available(): Boolean =
+        !com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS && RECEIVER_READY && URL.isNotEmpty()
 
     /** 发一份 gzip 好的内容；返回接收端的回执。 */
     @WorkerThread
     fun post(gz: ByteArray, format: String, writer: String, appVersion: String): JSONObject {
-        check(available()) { "还不能上传" }
+        // 离线：抛受检业务异常（UI runCatching），绝不发起请求；勿静默 ok 以免调用方误删本地记录。
+        check(available()) { "本版为纯离线，不支持上传" }
         check(gz.size <= MAX_BYTES) { "太大了，请少选几段" }
         val request = Request.Builder().url(URL)
             .header("User-Agent", "CyIME/$appVersion")

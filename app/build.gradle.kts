@@ -18,7 +18,6 @@ apply(from = "build-logic/tasks-source-patches.gradle.kts")
 apply(from = "build-logic/tasks-bundled-models.gradle.kts")
 apply(from = "build-logic/tasks-builtin-sync.gradle.kts")
 apply(from = "build-logic/tasks-plugin-dev.gradle.kts")
-apply(from = "build-logic/tasks-japanese.gradle.kts")
 apply(from = "build-logic/tasks-chinese.gradle.kts")
 apply(from = "build-logic/tasks-word-association.gradle.kts")
 apply(from = "build-logic/tasks-stroke.gradle.kts")
@@ -27,7 +26,7 @@ apply(from = "build-logic/tasks-char-coverage.gradle.kts")
 apply(from = "build-logic/tasks-t9-grammar.gradle.kts")
 apply(from = "build-logic/tasks-rime-manifest.gradle.kts")
 
-// 纯离线自用：九键/14键+整句+中文手写+外语词表+日语词库引擎+通讯录+打字统计；
+// 纯离线自用：九键/14键+整句+中文手写+通讯录+打字统计（不含日语 azooKey / 字母外语）；
 // 无语音/OCR/翻译/同步/形码注音/公式释义/日语手写/在线市场。
 
 // 纯离线：随包只打通讯录插件（从 plugins/contacts 现场打包），不带在线插件商店。
@@ -145,9 +144,7 @@ android {
     if (bundleModelAssets) {
         sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/bundled-model-assets").get().asFile)
     }
-    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/japanese-azookey-assets").get().asFile)
-    // libCyAzooKey.so per ABI (tasks-japanese.gradle.kts), loaded by the Japanese Rime translator.
-    sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/azookey-jniLibs").get().asFile)
+    // 纯离线：不打包 japanese-azookey-assets / libCyAzooKey.so（避免 prepareAzooKey* 联网挡住编译）。
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/chinese-assets").get().asFile)
     // association/dict-words-v1.gz (tasks-word-association.gradle.kts): what follows a whole word, for the association bar.
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/word-association-assets").get().asFile)
@@ -176,8 +173,8 @@ android {
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         // HyPy 自用版从 1.0.0 起独立编号（与上游 CyIME 版本号脱钩）。
-        versionCode = 10000
-        versionName = "1.0.0"
+        versionCode = 10001
+        versionName = "1.0.1"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.
@@ -194,6 +191,8 @@ android {
         // Developer-only features (handwriting training / capture): only the packager's 装到我的设备 preset (-PdevTools=true)
         // and debug builds show them; public, elder and friend packages never do.
         buildConfigField("boolean", "DEV_TOOLS", (providers.gradleProperty("devTools").orNull == "true").toString())
+        // 纯离线：禁止应用内一切联网（下载/更新/上传/外链入口）；与 OfflineEdition.BLOCK_NETWORK_DOWNLOADS 同源。
+        buildConfigField("boolean", "OFFLINE_MODE", "true")
         // The same preset lets `adb shell simpleperf` sample the app (tools/ime_lab/cpu_profile.py: where the CPU goes,
         // by thread and function). Every other package keeps the platform default: not profileable from the shell.
         manifestPlaceholders["profileableByShell"] = (providers.gradleProperty("devTools").orNull == "true").toString()
@@ -313,19 +312,16 @@ android {
         "stroke.schema.yaml", "stroke.dict.yaml", "stroke_phrase.dict.yaml",
     ).forEach { androidResources.ignoreAssetsPatterns.add(it) }
     val bundleModels = providers.gradleProperty("bundleModels").orNull == "true"
-    // 日语词库/引擎改为离线语言包导入，APK 始终不带。
-    androidResources.ignoreAssetsPatterns.add("<dir>azookey")
+    // 纯离线自用：不带日语 azooKey、日语方案、字母外语方案（西/德/法…）。
+    listOf("<dir>azookey", "<dir>rime_japanese", "<dir>rime_letters").forEach {
+        androidResources.ignoreAssetsPatterns.add(it)
+    }
     packaging.jniLibs.excludes.add("**/libCyAzooKey.so")
     // 生僻字：bundleModels 时随 handwriting assets 内置。
     if (!bundleModels) {
         listOf("hanzi_rare_och.bin", "hanzi_rare_och.json").forEach {
             androidResources.ignoreAssetsPatterns.add(it)
         }
-    }
-    // The elder package carries no Japanese dictionaries and no letter-language (Spanish, German…) schemas (elder-pack-spec.md).
-    if (providers.gradleProperty("elderEdition").orNull == "true") {
-        listOf("<dir>rime_japanese", "<dir>azookey", "<dir>rime_letters").forEach { androidResources.ignoreAssetsPatterns.add(it) }
-        packaging.jniLibs.excludes.add("**/libCyAzooKey.so")
     }
     ndkVersion = "29.0.14206865"
 

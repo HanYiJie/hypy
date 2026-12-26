@@ -34,6 +34,19 @@ internal fun GlossDictionaryStatus(startRequest: Int) {
     val states by ModelManager.downloadStates.collectAsState()
     val state = states[CandidateGlossary.MODEL_ID]
     var installed by remember { mutableStateOf(CandidateGlossary.isInstalled(context)) }
+    if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+        if (installed) return
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).testTag("gloss-dictionary-status"),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "释义词典未安装（纯离线不支持联网下载；请使用带词典的安装包或本地导入）。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        return
+    }
     val start = {
         ModelManager.getModel(CandidateGlossary.MODEL_ID)?.let { ModelManager.downloadModelInBackground(context, it) }
         Unit

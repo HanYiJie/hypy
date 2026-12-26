@@ -177,6 +177,7 @@ internal class AppUpdatePrompt {
 
     /** 开始下载：没有适合的安装包（或自用版）去发布页；用移动数据时先问。 */
     fun startDownload(context: android.content.Context, uriHandler: UriHandler, release: AppRelease) {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS || !AppUpdater.supported) return
         if (release.asset == null) uriHandler.openUri(release.pageUrl)
         else if (AppUpdater.isMeteredNetwork(context)) meteredFor = release
         else AppUpdater.download(context, release)
@@ -251,10 +252,15 @@ private fun AppUpdateNotesDialog(release: AppRelease, onUpdate: () -> Unit, onLa
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (notes.isEmpty()) {
-                    Text("无法获取更新说明，点击前往发布页查看",
+                    Text(
+                        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS)
+                            "无法获取更新说明（纯离线不打开外链）"
+                        else "无法获取更新说明，点击前往发布页查看",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { uriHandler.openUri(release.pageUrl) })
+                        modifier = if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) Modifier
+                        else Modifier.clickable { uriHandler.openUri(release.pageUrl) },
+                    )
                 }
                 notes.forEachIndexed { index, note ->
                     ReleaseNoteCard(note, current, initiallyExpanded = index == 0)

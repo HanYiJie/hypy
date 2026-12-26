@@ -1,4 +1,4 @@
-﻿package com.kingzcheung.xime.ui.settings
+package com.kingzcheung.xime.ui.settings
 
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -146,12 +146,14 @@ fun MarketHubContent(
                     }
                 },
                 actions = {
-                    TextButton(modifier = Modifier.testTag("market-installed"), onClick = when (tabIndex) {
-                        0 -> onNavigateToLocal
-                        1 -> onNavigateToModelLocal
-                        else -> onNavigateToPlugins
-                    }) {
-                        Text("已安装", style = MaterialTheme.typography.labelMedium)
+                    if (!com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+                        TextButton(modifier = Modifier.testTag("market-installed"), onClick = when (tabIndex) {
+                            0 -> onNavigateToLocal
+                            1 -> onNavigateToModelLocal
+                            else -> onNavigateToPlugins
+                        }) {
+                            Text("已安装", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -161,6 +163,23 @@ fun MarketHubContent(
             )
         },
     ) { padding ->
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(24.dp)
+                    .testTag("market-offline"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "纯离线：不提供扩展商店联网下载。方案请本地导入，模型见「模型管理」本地导入。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            return@Scaffold
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()

@@ -9,8 +9,6 @@ import android.widget.Toast
 import com.kingzcheung.xime.MainActivity
 import com.kingzcheung.xime.ui.keyboard.isHandwritingSchema
 import com.kingzcheung.xime.ui.keyboard.isT9Schema
-import com.kingzcheung.xime.ui.keyboard.JapaneseKanaAction
-import com.kingzcheung.xime.ui.keyboard.japaneseKanaRomaji
 import com.kingzcheung.xime.rime.RimeProcessResult
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SchemaConfigHelper
@@ -363,116 +361,11 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         },
     )
     private val pendingCursorSteps = PendingCursorSteps()
-    private val japaneseKanaComposer = JapaneseKanaComposer()
-    private var japaneseKanaSession = Long.MIN_VALUE
 
     internal fun resetEditorSelection() = editorCursor.resetSelection()
 
-    internal fun handleJapaneseKanaAction(action: JapaneseKanaAction) {
-        if (service.editorInputPolicy.locksNativeInput) return
-        val original = service.currentInputConnection ?: return
-        val inputSession = service.uiState.value.inputSessionId
-        val profileId = service.uiState.value.currentSchemaId
-        service.keyRouter.postRimeJob {
-            if (service.currentInputConnection !== original || service.uiState.value.inputSessionId != inputSession ||
-                service.rimeEngine.getCurrentSchema() != profileId || service.rimeEngine.isAsciiMode()) return@postRimeJob
-            val profile = com.kingzcheung.xime.settings.InputProfiles.current(profileId)
-            if (profile.scheme != com.kingzcheung.xime.settings.InputScheme.KANA ||
-                profile.layout.kind != com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD) return@postRimeJob
-            // 假名输入直出模式（类似 MOJi 查词/纯假名输入）：跳过 Rime 汉字转换，单键立即上屏平/片假名。
-            if (SettingsPreferences.isJapaneseDirectKanaEnabled(service)) {
-                if (service.rimeEngine.getInput().isNotEmpty()) {
-                    service.rimeEngine.clearComposition()
-                }
-                japaneseKanaComposer.reset()
-                when (action) {
-                    is JapaneseKanaAction.Input -> {
-                        val kana = com.kingzcheung.xime.rime.JapaneseDirectKana.romajiToKana(
-                            action.romaji,
-                            katakana = SettingsPreferences.isJapaneseDirectKanaKatakana(service),
-                        ) ?: return@postRimeJob
-                        withContext(Dispatchers.Main) {
-                            if (service.currentInputConnection !== original || service.uiState.value.inputSessionId != inputSession) return@withContext
-                            service.commitText(kana)
-                        }
-                    }
-                    JapaneseKanaAction.Modify -> {
-                        withContext(Dispatchers.Main) {
-                            if (service.currentInputConnection !== original || service.uiState.value.inputSessionId != inputSession) return@withContext
-                            val last = runCatching { original.getTextBeforeCursor(1, 0) }.getOrNull()?.firstOrNull() ?: return@withContext
-                            val next = com.kingzcheung.xime.rime.JapaneseDirectKana.cycleKanaModifier(last) ?: return@withContext
-                            original.deleteSurroundingText(1, 0)
-                            service.commitText(next.toString())
-                        }
-                    }
-                }
-                return@postRimeJob
-            }
-            if (japaneseKanaSession != inputSession) {
-                japaneseKanaComposer.reset()
-                japaneseKanaSession = inputSession
-            }
-            service.japaneseInputController.prepareKana(action == JapaneseKanaAction.Modify)
-            val before = service.rimeEngine.getInput()
-            var result: RimeProcessResult? = null
-            val committed = StringBuilder()
-            when (action) {
-                is JapaneseKanaAction.Input -> {
-                    if (action.romaji !in japaneseKanaRomaji) return@postRimeJob
-                    var allProcessed = true
-                    for (char in action.romaji) {
-                        val next = service.rimeEngine.processQueuedKeyAndGetResult(char.code, 0)
-                        result = next
-                        committed.append(next.committedText)
-                        if (!next.processed) { allProcessed = false; break }
-                    }
-                    if (allProcessed) japaneseKanaComposer.recordInput(before, action.romaji, result?.inputText.orEmpty(), committed.isNotEmpty())
-                    else japaneseKanaComposer.reset()
-                }
-                JapaneseKanaAction.Modify -> {
-                    if (japaneseKanaComposer.replacement(before) == null && before.isNotEmpty()) {
-                        val boundary = service.rimeEngine.previousJapaneseBoundary(before)
-                        japaneseKanaComposer.recordInput(before.take(boundary), before.drop(boundary), before, false)
-                    }
-                    val replacement = japaneseKanaComposer.replacement(before) ?: return@postRimeJob
-                    // 整体改写引擎中的未提交编码，不发送退格，绝不删除宿主里已经上屏的字。
-                    if (!service.rimeEngine.setInput(replacement.input)) return@postRimeJob
-                    result = service.rimeEngine.getProcessResult(true)
-                    committed.append(result.committedText)
-                    if (committed.isEmpty()) japaneseKanaComposer.recordReplacement(replacement, result.inputText)
-                    else japaneseKanaComposer.reset()
-                }
-            }
-            val finalResult = result ?: return@postRimeJob
-            val transformed = service.candidateTransform.transformFor(finalResult)
-            withContext(Dispatchers.Main) {
-                if (service.currentInputConnection !== original || service.uiState.value.inputSessionId != inputSession ||
-                    service.uiState.value.currentSchemaId != profileId) return@withContext
-                if (committed.isNotEmpty()) {
-                    val text = committed.toString()
-                    val digitSpec = if (before.isEmpty() && service.textCommit.digitSeparatorContextAllowed())
-                        DigitSeparatorGuess.specFor(text, japanese = true)?.takeIf {
-                            DigitSeparatorGuess.digitBefore(runCatching { original.getTextBeforeCursor(1, 0) }.getOrNull())
-                        } else null
-                    if (digitSpec != null && SettingsPreferences.isDigitSmartPunctuationEnabled(service)) {
-                        service.commitText(digitSpec.half.toString())
-                        service.digitSeparatorGuess.arm(digitSpec.half, digitSpec.full)
-                    } else {
-                        val directCaret = if (digitSpec != null) DigitSeparatorGuess.collapsedCaret(original) else null
-                        service.commitText(text)
-                        if (digitSpec != null) {
-                            service.digitSeparatorGuess.armDirectFullWidth(
-                                original, directCaret, digitSpec.full, digitSpec.half, SystemClock.uptimeMillis())
-                        }
-                    }
-                }
-                service.sessionController.updateUIWithResult(
-                    transformed?.let { finalResult.copy(candidates = it.candidates.toTypedArray()) } ?: finalResult,
-                    transformed?.actions ?: emptyList(),
-                )
-            }
-        }
-    }
+    /** Japanese kana keypad removed; kept as empty so call sites compile. */
+    internal fun handleJapaneseKanaAction(action: Any) {}
 
     /**
      * [preeditKey] 标记手势类光标移动（键盘滑动、空格滑动）。手势按下时界面可能还没认出组合

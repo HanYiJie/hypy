@@ -237,21 +237,11 @@ fun HandwritingKeyboardLayout(
     val useTemplates by rememberUpdatedState(
         templateScript != null && (templateCount > 0 ||
             (templateScript == HandwritingTemplates.Script.KANA &&
-                (com.kingzcheung.xime.handwriting.CyInkJaRecognizer.isAvailable(context) ||
-                    com.kingzcheung.xime.handwriting.JapaneseVisualMatcher.hasAsset(context))) ||
+                com.kingzcheung.xime.handwriting.CyInkJaRecognizer.isAvailable(context)) ||
             (templateScript == HandwritingTemplates.Script.LATIN &&
                 EnglishWordRecognizer.isAvailable(context)))
     )
-    val japaneseKeepInk by rememberUpdatedState(
-        language == InputLanguage.JAPANESE &&
-            com.kingzcheung.xime.settings.SettingsPreferences.isJapaneseHandwritingKeepInkEnabled(context)
-    )
-    // 日语手写页内置 MOJi 同款「五十音」直出切换：手写认汉字、五十音点按直出假名。
-    var showFiftyTone by remember(language, expanded) { mutableStateOf(false) }
-    var fiftyToneKatakana by remember(context, language) {
-        mutableStateOf(com.kingzcheung.xime.settings.SettingsPreferences.isJapaneseDirectKanaKatakana(context))
-    }
-    // 公式模式下首选候选的渲染预览（LaTeX → KaTeX），板上没笔迹时不显示
+    val japaneseKeepInk = false
     var formulaPreview by remember { mutableStateOf("") }
     // 英文：停顿后接着写的新词前补空格、一段里写了几个词时分开认（整词模型不出空格）
     val wordSpacing = remember(sessionKey, language) { EnglishWordSpacing() }
@@ -451,22 +441,6 @@ fun HandwritingKeyboardLayout(
                     com.kingzcheung.xime.ui.settings.KatexView(formulaPreview, Modifier.fillMaxSize(), color = keyTextColor.copy(alpha = 0.45f))
                 else Text("写完停笔，这里显示公式预览", color = keyTextColor.copy(alpha = 0.4f), fontSize = 12.sp)
             }
-            if (language == InputLanguage.JAPANESE && !expanded && showFiftyTone) {
-                JapaneseFiftyTonePanel(
-                    katakana = fiftyToneKatakana,
-                    onToggleKatakana = { fiftyToneKatakana = !fiftyToneKatakana },
-                    onSwitchToHandwriting = { showFiftyTone = false },
-                    onCommitKana = { kana ->
-                        feedback?.invoke(kana)
-                        keyAction(kana)
-                    },
-                    keyBackgroundColor = keyBackgroundColor,
-                    keyTextColor = keyTextColor,
-                    specialKeyBackgroundColor = specialKeyBackgroundColor,
-                    specialKeyTextColor = specialKeyTextColor,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
             var eraserPos by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
             val strokeHalo = expanded || panelBackgroundColor.alpha < 0.95f
             Canvas(Modifier.fillMaxSize().clipToBounds().testTag("handwriting-canvas")
@@ -494,43 +468,6 @@ fun HandwritingKeyboardLayout(
             if (hintPreparing || hintMissingKana) HandwritingLanguageHint(handwritingLanguageHint(language, useTemplates,
                     preparing = hintPreparing, missingKana = hintMissingKana),
                 specialKeyBackgroundColor, specialKeyTextColor, Modifier.align(Alignment.TopStart))
-            // 日语半屏手写右上角提供「五十音」直出切换（MOJi 辞書同款交互，不占用中文/英文画板）。
-            if (language == InputLanguage.JAPANESE && !expanded) {
-                Surface(
-                    onClick = {
-                        session.clear()
-                        keyAction("clear_composition")
-                        showFiftyTone = true
-                    },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).testTag("handwriting-ja-fifty-tone-toggle"),
-                    shape = RoundedCornerShape(50),
-                    color = specialKeyBackgroundColor.copy(alpha = 0.92f),
-                    contentColor = specialKeyTextColor,
-                ) {
-                    Text("五十音", fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
-                }
-            }
-            // 日语手写有笔迹时在画板底部左右角落显示「清空」与「撤回一笔」（MOJi 手写同款便捷纠错）。
-            if (language == InputLanguage.JAPANESE && session.hasInk && !formulaActive) {
-                Surface(
-                    onClick = { press("clear_all") },
-                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).testTag("handwriting-ja-clear"),
-                    shape = RoundedCornerShape(50),
-                    color = specialKeyBackgroundColor.copy(alpha = 0.9f),
-                    contentColor = specialKeyTextColor,
-                ) {
-                    Text("清空", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp))
-                }
-                Surface(
-                    onClick = { press("undo_clear") },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).testTag("handwriting-ja-undo"),
-                    shape = RoundedCornerShape(50),
-                    color = specialKeyBackgroundColor.copy(alpha = 0.9f),
-                    contentColor = specialKeyTextColor,
-                ) {
-                    Text("↩ 撤回", fontSize = 12.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp))
-                }
-            }
             // 公式开关是浮在画板右上角的实心小按钮，不用对钩：开启时强调色填满、文字在黑白里取反差大的；
             // 关闭时用主题功能键的底色（强制不透明）和文字色，不加描边。
             if (formulaShown) Surface(
@@ -557,7 +494,6 @@ fun HandwritingKeyboardLayout(
                 shadowElevation = if (formulaMode) 2.dp else 0.dp,
             ) {
                 Text("公式", fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
-            }
             }
                 }
                 if (!expanded) Column(Modifier.width(functionKeyWidth).fillMaxHeight().testTag("handwriting-side-keys")) {

@@ -19,7 +19,7 @@ class MenuSettingsLinksTest {
         assertTrue("索引里没有：$missing", missing.isEmpty())
     }
 
-    /** 除纯动作和临时状态外，每个菜单功能都有设置项；新增菜单功能时要在这里决定归属。 */
+    /** 除纯动作、临时状态外，每个菜单功能都有设置项；新增菜单功能时要在这里决定归属。 */
     @Test fun onlyActionsAndTransientStatesHaveNoSetting() {
         val noSetting = setOf(
             ToolbarButton.EDIT, ToolbarButton.FULL_SHAPE, ToolbarButton.SETTINGS, ToolbarButton.EMOJI, ToolbarButton.SYMBOL,
@@ -34,7 +34,5 @@ class MenuSettingsLinksTest {
         assertEquals(SettingsRoutes.KeyboardResize, target(ToolbarButton.FLOATING))
         assertEquals(SettingsRoutes.ToolbarArrange, target(ToolbarButton.ARRANGE))
         assertEquals(SettingsRoutes.ClipboardPanel, target(ToolbarButton.CLIPBOARD))
-        assertEquals(SettingsRoutes.SmartPrediction, target(ToolbarButton.INCOGNITO))
-        assertEquals("无痕模式", menuSettingsEntry(ToolbarButtonItem.Builtin(ToolbarButton.INCOGNITO))?.anchor)
     }
 }

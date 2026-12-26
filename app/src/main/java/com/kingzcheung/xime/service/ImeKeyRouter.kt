@@ -130,7 +130,12 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         service.digitSeparatorGuess.beforeEnter(ic, newline = plan == EnterKeyAction.Newline,
             now = android.os.SystemClock.uptimeMillis())
         when (plan) {
-            is EnterKeyAction.EditorAction -> ic.performEditorAction(plan.action)
+            is EnterKeyAction.EditorAction -> {
+                ic.performEditorAction(plan.action)
+                if (plan.action == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                    com.kingzcheung.xime.commitsync.CommitRecordStore.seal(service, "ime_action_send")
+                }
+            }
             EnterKeyAction.Newline -> {
                 ic.commitText("\n", 1)
                 if (!ctrl && !shift && !EnterKeyAction.isSearchField(options, info?.hintText) &&
@@ -142,7 +147,13 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     sendShortcutGuide(used = false, messageField = CtrlEnterSend.messageField(options, type))
                 }
             }
-            EnterKeyAction.EnterKey -> service.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            EnterKeyAction.EnterKey -> {
+                service.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+                // 微信等开了「回车键发送」时回车即发送，封口当前上屏缓冲。
+                if (EnterKeyAction.appDeclaresSend(options)) {
+                    com.kingzcheung.xime.commitsync.CommitRecordStore.seal(service, "enter_key_send")
+                }
+            }
             EnterKeyAction.CtrlEnterKey -> com.kingzcheung.xime.keyboard.CtrlShortcuts.enterKeyEvents(
                 android.os.SystemClock.uptimeMillis()).forEach(ic::sendKeyEvent)
             EnterKeyAction.ShiftEnterKey -> com.kingzcheung.xime.keyboard.CtrlShortcuts.shiftEnterKeyEvents(
@@ -185,6 +196,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             !service.uiState.value.toolPanelInputFocused && !service.uiState.value.showQuickSendForm && !hardwareComposing()
         val before = CtrlEnterSend.snapshot(ic)
         ic.performEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEND)
+        // 与普通「发送」一致：封口当前上屏合并缓冲（勿等 2s timeout）。
+        com.kingzcheung.xime.commitsync.CommitRecordStore.seal(service, "ctrl_enter_send")
         if (before == null || before.isEmpty) return
         service.mainHandler.postDelayed({
             if (!current()) return@postDelayed
@@ -2183,7 +2196,6 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             if (service.japaneseInputController.handleKey(key, isShifted)) return@command
             val state = service.uiState.value
             val candState = service.candidateState.value
-            if (routeDirectJapaneseRomaji(state, key, isShifted)) return@command
             var needsUIUpdate = false
             var pendingResult: com.kingzcheung.xime.rime.RimeProcessResult? = null
             var committedText: String? = null
@@ -2376,18 +2388,6 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 }
                 "enter" -> {
                     service.calculatorEngine.clear()
-                    val japaneseResult = service.rimeEngine.processJapaneseEnterIfComposing()
-                    if (japaneseResult != null) {
-                        // 原生 Return 按日语方案提交假名读音；commit 不能经过可覆盖的 UI channel。
-                        if (japaneseResult.committedText.isNotEmpty()) {
-                            withEditor { service.commitText(japaneseResult.committedText) }
-                        }
-                        if (japaneseResult.processed || japaneseResult.committedText.isNotEmpty()) {
-                            sendTransformedResult(japaneseResult)
-                        }
-                        // 未处理时保留输入；成功时按结果刷新，不能再 clearComposition 或重复取 commit。
-                        return@command
-                    }
                     // 注音（大千）屏幕键盘打字中按回车：上屏高亮的候选，和实体键盘回车（见上面 zhuyinHardwareActive 那条）一样。
                     // 大千的空格在音节后是第一声，没打声调时不点候选就只能按回车；Rime 注音、Gboard 注音回车都上屏转好的字
                     // （注音用户 11-26：没打声调按回车要直接出候选）。以前上屏的是注音符号本身。没有候选时照下面原来的路走。
@@ -3117,70 +3117,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
 
     /** 韩语两벌식编辑器会话；只在主线程（[withEditor]）里改，别处只看它在不在拼（省掉每次退格切到主线程）。 */
     private val hangul = HangulEditorSession()
-    /** 日语 26 键假名直出缓冲（不走 Rime 汉字转换）；随输入会话自动重置。 */
-    private val directJapaneseRomaji = com.kingzcheung.xime.rime.JapaneseDirectKana.DirectRomajiSession()
-    private var directJapaneseRomajiSession = Long.MIN_VALUE
 
-    private suspend fun flushDirectJapaneseRomaji() {
-        if (!directJapaneseRomaji.hasPending) return
-        val flushed = directJapaneseRomaji.flushAll()
-        withEditor {
-            if (flushed.isNotEmpty()) service.commitText(flushed)
-            else service.currentInputConnection?.finishComposingText()
-        }
-    }
-
-    private suspend fun routeDirectJapaneseRomaji(state: InputUIState, key: String, isShifted: Boolean): Boolean {
-        if (directJapaneseRomajiSession != state.inputSessionId) {
-            directJapaneseRomaji.reset()
-            directJapaneseRomajiSession = state.inputSessionId
-        }
-        val active = JapaneseTyping.usesKanaCase(state.currentSchemaId, state.isAsciiMode) &&
-            SettingsPreferences.isJapaneseDirectKanaEnabled(service)
-        if (!active) {
-            if (directJapaneseRomaji.hasPending) flushDirectJapaneseRomaji()
-            return false
-        }
-        val ch = key.singleOrNull()
-        val isRomajiChar = ch != null && (ch in 'a'..'z' || ch in 'A'..'Z' || ch == '-')
-        if (!isRomajiChar) {
-            if (key == "clear_composition" || key == "clear_all") {
-                if (directJapaneseRomaji.hasPending) {
-                    directJapaneseRomaji.reset()
-                    withEditor { service.currentInputConnection?.setComposingText("", 1) }
-                }
-            } else if (directJapaneseRomaji.hasPending && key != "delete") {
-                flushDirectJapaneseRomaji()
-            }
-            return false
-        }
-        val katakana = isShifted || SettingsPreferences.isJapaneseDirectKanaKatakana(service)
-        val step = directJapaneseRomaji.feed(ch!!, katakana, com.kingzcheung.xime.rime.japaneseLIsLongVowel)
-        withEditor {
-            val ic = service.currentInputConnection
-            if (step.committed.isNotEmpty()) {
-                service.commitText(step.committed)
-            }
-            if (step.pending.isNotEmpty()) {
-                ic?.setComposingText(step.pending, 1)
-            } else {
-                ic?.finishComposingText()
-            }
-        }
-        return true
-    }
-
-    private suspend fun deleteDirectJapaneseRomaji(): Boolean {
-        if (!directJapaneseRomaji.hasPending) return false
-        if (!directJapaneseRomaji.backspace()) return false
-        val remaining = directJapaneseRomaji.pending
-        withEditor {
-            val ic = service.currentInputConnection
-            if (remaining.isNotEmpty()) ic?.setComposingText(remaining, 1)
-            else ic?.setComposingText("", 1)
-        }
-        return true
-    }
+    private suspend fun deleteDirectJapaneseRomaji(): Boolean = false
     /** 当前韩语音节是否位于宿主 InputConnection 组合区。 */
     internal val isHangulComposingSpanActive: Boolean get() = hangul.inComposingSpan
     /** 越南语 Telex 正在打的词按下的原样字母，见 [VietnameseTelex]。 */
@@ -3189,8 +3127,20 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     /** 主线程结束韩语音节组合；切换输入框、提交符号/粘贴、点击候选补全、光标离开时调用。 */
     internal fun finishHangulComposition(finishSpan: Boolean = true) {
         if (!hangul.isActive) return
+        // 组合区定格进宿主时不经 commitTextSilently，当前音节需单独记入上屏同步。
+        val leftover = hangul.composing
         val ic = if (service.uiState.value.inputTarget.isInternal) null else service.currentInputConnection
         hangul.finish(ic, finishSpan = finishSpan)
+        if (leftover.isNotEmpty() && finishSpan &&
+            !service.uiState.value.inputTarget.isInternal && !service.isSecretEditor()
+        ) {
+            com.kingzcheung.xime.commitsync.CommitRecordStore.append(
+                service,
+                leftover,
+                isPaste = false,
+                pkg = service.currentInputEditorInfo?.packageName.orEmpty(),
+            )
+        }
     }
 
     internal fun onHangulSameFieldRestarted() {

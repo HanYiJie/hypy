@@ -1409,9 +1409,10 @@ private fun ResizeActionButtonsRow(
             icon = { Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(controlIconSize)) },
             onClick = onToggleFloating,
         )
-        EqualActionButton(
+        // 自用裁剪：分体按钮已下线；参数仍保留以免调节手势/合并逻辑断链。
+        if (splitSupported) EqualActionButton(
             modifier = Modifier.weight(1f).testTag("keyboard-resize-split-button"),
-            enabled = splitSupported,
+            enabled = true,
             text = "分体",
             description = "分体键盘",
             selected = splitMode,

@@ -48,8 +48,7 @@ object HandwritingTemplates {
         /** 这类模板现在能不能用：假名只要有 CyInk-Ja 神经模型、内置汉字手写模型或 2D 字形库；字母模板要公式模型。 */
         fun available(context: Context): Boolean = when (this) {
             KANA -> CyInkJaRecognizer.isAvailable(context) ||
-                HandwritingEngine.hasModel(context, InputLanguage.CHINESE) ||
-                JapaneseVisualMatcher.hasAsset(context)
+                HandwritingEngine.hasModel(context, InputLanguage.CHINESE)
             LATIN -> FormulaRecognizer.isAvailable(context)
         }
 
@@ -243,9 +242,8 @@ object HandwritingTemplates {
     private fun prepareDefaults(context: Context, script: Script) {
         if (synchronized(this) { defaults.containsKey(script) }) return
         if (script == Script.LATIN) return prepareLatinDefaults(context)
-        // 预热 CyInk-Ja 双流神经模型（若已安装）与内置 2D 笔顺容错字形库
+        // 预热 CyInk-Ja 双流神经模型（若已安装）
         runCatching { CyInkJaRecognizer.ensureLoaded(context) }
-        runCatching { JapaneseVisualMatcher.bank(context) }
         if (!HandwritingEngine.hasModel(context, InputLanguage.CHINESE)) return
         val personal = HandwritingEngine.personalModelFile(context).takeIf { it.isFile }
         val model = personal ?: File(com.kingzcheung.xime.model.ModelStorage.getModelDir(context, "ochwpro"), "ochwpro.onnx")
@@ -413,12 +411,9 @@ object HandwritingTemplates {
         }
         val list = synchronized(this) { entries(context, script).toList() }
         val builtin = synchronized(this) { defaults[script].orEmpty() }
-        val useVisual = script == Script.KANA &&
-            com.kingzcheung.xime.settings.SettingsPreferences.isJapaneseHandwritingVisualAssistEnabled(context)
-        val visual = if (useVisual) JapaneseVisualMatcher.match(context, strokes, topK = 80) else emptyList()
-        if (list.isEmpty() && builtin.isEmpty() && visual.isEmpty()) return emptyList()
+        if (list.isEmpty() && builtin.isEmpty()) return emptyList()
 
-        // 日语：同一次模型输出既当假名特征，也直接给出漢字（换成日语字形、按日语常用度），再与 2D 笔顺容错字形融合
+        // 日语：同一次模型输出既当假名特征，也直接给出漢字
         val raw = if (script == Script.KANA && (list.isNotEmpty() || builtin.isNotEmpty())) kanaRaw(context, strokes) else emptyList()
         val query = when {
             script == Script.KANA -> raw.takeIf { it.isNotEmpty() }?.let { r -> Feature.fromProbabilities(r.map { it.index to it.score }) }
@@ -429,15 +424,14 @@ object HandwritingTemplates {
             lastScript = if (query != null) script else null
         }
         if (script == Script.KANA) {
-            val kanji = JapaneseKanji.tableFor(context)
             val scores1d = if (query != null) {
-                rawScores(query, list.map { it.label to it.feat }, builtin.map { it.label to it.feat }, raw, kanji)
+                rawScores(query, list.map { it.label to it.feat }, builtin.map { it.label to it.feat })
             } else emptyMap()
-            val fused = fuseJapanese(scores1d, visual, topK)
+            val fused = fuseJapanese(scores1d, emptyList(), topK)
             return KanaMarks.fix(fused, strokes)
         }
         val q = query ?: return emptyList()
-        return rank(q, list.map { it.label to it.feat }, builtin.map { it.label to it.feat }, topK, raw, null)
+        return rank(q, list.map { it.label to it.feat }, builtin.map { it.label to it.feat }, topK)
     }
 
     /** 计算 1D 模板与汉字模型原始相似度（[-1, 1] 尺度，未压缩到 0~1）。 */
@@ -445,8 +439,6 @@ object HandwritingTemplates {
         query: Feature,
         personal: List<Pair<String, Feature>>,
         builtin: List<Pair<String, Feature>>,
-        raw: List<HandwritingRawCandidate>,
-        kanji: JapaneseKanji.Table?,
     ): HashMap<String, Float> {
         val best = HashMap<String, Float>()
         for ((label, feat) in personal) {
@@ -456,10 +448,6 @@ object HandwritingTemplates {
         for ((label, feat) in builtin) {
             val s = query.dot(feat)
             if (s > (best[label] ?: -2f)) best[label] = s
-        }
-        if (kanji != null) {
-            JapaneseKanji.addModelKanji(best, raw, query, kanji)
-            JapaneseKanji.applyFrequency(best, kanji)
         }
         return best
     }
@@ -523,8 +511,8 @@ object HandwritingTemplates {
      * 分数换算到 0~1。
      */
     internal fun rank(query: Feature, personal: List<Pair<String, Feature>>, builtin: List<Pair<String, Feature>>, topK: Int,
-                      raw: List<HandwritingRawCandidate> = emptyList(), kanji: JapaneseKanji.Table? = null): List<Pair<String, Float>> {
-        val best = rawScores(query, personal, builtin, raw, kanji)
+                      @Suppress("UNUSED_PARAMETER") raw: List<HandwritingRawCandidate> = emptyList()): List<Pair<String, Float>> {
+        val best = rawScores(query, personal, builtin)
         return best.entries.sortedByDescending { it.value }.take(topK)
             .map { it.key to ((it.value + 1f) / 2f).coerceIn(0.0001f, 1f) }
     }

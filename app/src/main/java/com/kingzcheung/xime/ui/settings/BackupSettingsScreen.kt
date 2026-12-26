@@ -78,7 +78,6 @@ fun BackupSettingsContent(onBack: () -> Unit) {
     var pendingKeyImport by remember { mutableStateOf<KeySettingsBackup.Plan?>(null) }
     var keyMessage by remember { mutableStateOf<String?>(null) }
     var pendingPortable by remember { mutableStateOf<PortableBackup.Plan?>(null) }
-    var portableMessage by remember { mutableStateOf<String?>(null) }
 
     val keyExport = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -136,27 +135,14 @@ fun BackupSettingsContent(onBack: () -> Unit) {
 
     fun portableOperation(operation: String, work: suspend () -> String?) {
         busyOp = operation
-        portableMessage = null
         scope.launch {
             try {
-                portableMessage = work()
+                work()?.let { message = it }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 val reason = e.message ?: "请检查文件后重试"
-                portableMessage = if (operation == "merge") "未全部合并，已导入的内容会保留。$reason" else reason
+                message = if (operation == "merge") "未全部合并，已导入的内容会保留。$reason" else reason
             } finally { busyOp = null }
-        }
-    }
-
-    val portableExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) portableOperation("writeJson") {
-            withContext(Dispatchers.IO) { PortableBackupIO.export(context, uri, includePersonal) }
-        }
-    }
-    val portableImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) portableOperation("readJson") {
-            pendingPortable = withContext(Dispatchers.IO) { PortableBackupIO.read(context, uri) }
-            null
         }
     }
 
@@ -429,29 +415,7 @@ fun BackupSettingsContent(onBack: () -> Unit) {
                 },
             )
 
-            SettingsSection(
-                title = "跨端备份（JSON）",
-                content = {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            "与其他设备共享输入偏好、配色和候选显示。开启「包含词库和学习记录」后，还会导出拼音词库、短语、联想和兼容的 Rime 选词记录。导入时可分项选择，保留本机布局。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { portableExport.launch("HyPy-Android.json") },
-                                modifier = Modifier.weight(1f), enabled = !busy) {
-                                Text(if (busyOp == "writeJson") "导出中…" else "导出 JSON")
-                            }
-                            OutlinedButton(onClick = { portableImport.launch(arrayOf("*/*")) },
-                                modifier = Modifier.weight(1f), enabled = !busy) {
-                                Text(if (busyOp == "readJson" || busyOp == "merge") "处理中…" else "导入 JSON")
-                            }
-                        }
-                        portableMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    }
-                }
-            )
+            // 自用裁剪：跨端备份（JSON）入口已下线；从 ZIP「恢复」选到 JSON 文件时仍可识别合并。
 
         }
     }

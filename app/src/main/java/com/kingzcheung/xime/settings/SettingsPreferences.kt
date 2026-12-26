@@ -191,11 +191,17 @@ object SettingsPreferences {
     
     const val KEY_SPLIT_KEYBOARD = "split_keyboard_enabled"
 
-    /** 完整键盘为默认；仅用户在调节界面选择后启用26键分体。 */
-    fun isSplitKeyboardEnabled(context: Context): Boolean = getPrefs(context).getBoolean(KEY_SPLIT_KEYBOARD, false)
+    /** 自用裁剪：分体键盘入口已下线，恒为关（旧偏好读写时清掉）。 */
+    @Suppress("UNUSED_PARAMETER")
+    fun isSplitKeyboardEnabled(context: Context): Boolean {
+        val prefs = getPrefs(context)
+        if (prefs.getBoolean(KEY_SPLIT_KEYBOARD, false)) prefs.edit().putBoolean(KEY_SPLIT_KEYBOARD, false).apply()
+        return false
+    }
 
+    @Suppress("UNUSED_PARAMETER")
     fun setSplitKeyboardEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_SPLIT_KEYBOARD, enabled).apply()
+        getPrefs(context).edit().putBoolean(KEY_SPLIT_KEYBOARD, false).apply()
     }
 
     /**
@@ -539,11 +545,13 @@ object SettingsPreferences {
         prefs.edit().remove(KEY_INCOGNITO).putString(KEY_INCOGNITO_INSTALL, installVersion).apply()
     }
 
-    /** 用户手动开启的无痕：不学新词、不调词频、不记剪贴板与联想；敏感输入框另行自动生效。 */
-    fun isIncognito(context: Context): Boolean = getPrefs(context).getBoolean(KEY_INCOGNITO, false)
+    /** 用户手动开启的无痕：自用裁剪已下线入口，恒为关；敏感输入框仍由 InputPrivacy 另行自动生效。 */
+    @Suppress("UNUSED_PARAMETER")
+    fun isIncognito(context: Context): Boolean = false
 
+    @Suppress("UNUSED_PARAMETER")
     fun setIncognito(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_INCOGNITO, enabled).apply()
+        getPrefs(context).edit().remove(KEY_INCOGNITO).apply()
     }
 
     /**

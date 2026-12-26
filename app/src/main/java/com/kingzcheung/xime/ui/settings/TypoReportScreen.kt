@@ -165,7 +165,7 @@ fun TypoReportScreen(onBack: () -> Unit) {
                     )
                 })
                 SettingsNote("候选栏中没有所需文字时，可点击键盘菜单中的「错词反馈」记录当前句子。" +
-                    "密码框和无痕模式下不记录，也不记录疑似包含电话号码、验证码或网址的句子。")
+                    "密码框下不记录，也不记录疑似包含电话号码、验证码或网址的句子。")
             }
             if (reports.isEmpty()) item { DictionaryEmptyLine("暂无记录") }
             else item { SettingsGroupTitle("已选 ${picked.size} / ${reports.size} 条") }

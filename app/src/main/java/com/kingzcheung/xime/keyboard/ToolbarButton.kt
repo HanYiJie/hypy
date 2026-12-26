@@ -16,7 +16,6 @@ import androidx.compose.material.icons.twotone.PictureInPictureAlt
 import androidx.compose.material.icons.twotone.Smartphone
 import androidx.compose.material.icons.twotone.BlurOn
 import androidx.compose.material.icons.twotone.DarkMode
-import androidx.compose.material.icons.twotone.VisibilityOff
 import androidx.compose.material.icons.twotone.Padding
 import androidx.compose.material.icons.twotone.Explore
 import androidx.compose.material.icons.twotone.SwipeRight
@@ -45,7 +44,6 @@ enum class ToolbarButton(
     FLOATING("floating", "悬浮", Icons.TwoTone.PictureInPictureAlt),
     ONE_HANDED("one_handed", "单手模式", Icons.TwoTone.Smartphone),
     GLASS("glass", "玻璃", Icons.TwoTone.BlurOn),
-    INCOGNITO("incognito", "无痕", Icons.TwoTone.VisibilityOff),
     // 图标随状态切换（半角月牙 / 全角满圆），见 WidthShapeIcons.kt。
     // 名称用于自定义列表；键盘上按当前状态显示“全角”或“半角”（见 [stateLabel]）。
     FULL_SHAPE("full_shape", "全角/半角", HalfWidthIcon),
@@ -77,14 +75,22 @@ enum class ToolbarButton(
         // 仅在用户还没有保存工具栏偏好时使用，保留已有选择及顺序。
         val DEFAULT_VISIBLE = linkedSetOf(SCHEMA, EMOJI, EDIT, CLIPBOARD, HANDWRITING_LOOKUP)
 
-        /** 菜单默认一页 8 项（另加末尾的“排列”）：只放打字时会临时调整的入口，其余可在“排列”中加入。 */
-        val DEFAULT_MENU = listOf(SETTINGS, FLOAT, SOUND, GLASS, INCOGNITO, FULL_SHAPE, ARRANGE)
-        /** 布局手势开关：默认排在菜单的“排列”之前（见 QuickActionLayout.defaultMenu），每个布局只显示适用的一两个。 */
-        val LAYOUT_GESTURES = listOf(GLIDE, T9_FLICK, KANA_HINTS, FLICK_DISC)
-        /** 开关类入口：菜单中显示开/关状态，工具栏中开启时高亮。 */
-        val TOGGLES = setOf(SOUND, FLOATING, ONE_HANDED, GLASS, DAY_NIGHT, INCOGNITO, FULL_SHAPE, TRADITIONAL) + LAYOUT_GESTURES
+        /** 精简/自用版已下线的工具栏入口：旧偏好里残留的 id 直接丢掉，不占位、不点进空壳。 */
+        private val REMOVED_ACTIONS = setOf(
+            "voice", "ocr", "caption", "transcribe", "document_ocr",
+            "typo_report", "feedback_log",
+            "incognito",
+            "kana_hints",
+        )
 
-        val CUSTOMIZABLE = entries.toList()
+        /** 菜单默认一页：只放打字时会临时调整的入口，其余可在“排列”中加入。 */
+        val DEFAULT_MENU = listOf(SETTINGS, FLOAT, SOUND, GLASS, FULL_SHAPE, ARRANGE)
+        /** 布局手势开关：默认排在菜单的“排列”之前（见 QuickActionLayout.defaultMenu），每个布局只显示适用的一两个。 */
+        val LAYOUT_GESTURES = listOf(GLIDE, T9_FLICK, FLICK_DISC)
+        /** 开关类入口：菜单中显示开/关状态，工具栏中开启时高亮。 */
+        val TOGGLES = setOf(SOUND, FLOATING, ONE_HANDED, GLASS, DAY_NIGHT, FULL_SHAPE, TRADITIONAL) + LAYOUT_GESTURES
+
+        val CUSTOMIZABLE = entries.filter { it.id !in REMOVED_ACTIONS }
 
         /** 已移除的旧版“固定内容”（quick_phrase）并入剪贴板。 */
         private const val LEGACY_QUICK_PHRASE = "quick_phrase"
@@ -94,12 +100,6 @@ enum class ToolbarButton(
          * 放过它们的位置换成“编辑”，同一处已有“编辑”就只留一个。
          */
         private val LEGACY_EDITING = setOf("select_all", "copy", "paste", "home", "end")
-
-        /** 精简/自用版已下线的工具栏入口：旧偏好里残留的 id 直接丢掉，不占位、不点进空壳。 */
-        private val REMOVED_ACTIONS = setOf(
-            "voice", "ocr", "caption", "transcribe", "document_ocr",
-            "typo_report", "feedback_log",
-        )
 
         fun normalizeIds(ids: List<String>): List<String> =
             ids.mapNotNull { id ->

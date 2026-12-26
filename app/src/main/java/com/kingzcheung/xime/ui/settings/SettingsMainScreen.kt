@@ -147,32 +147,33 @@ fun SettingsMainContent(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item { SettingsSearchField(searchQuery, { searchQuery = it }) }
-            com.kingzcheung.xime.model.SentenceModelGuarantee.noticeText(sentenceModel)?.let { notice ->
-                item {
+            if (!com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+                com.kingzcheung.xime.model.SentenceModelGuarantee.noticeText(sentenceModel)?.let { notice ->
+                    item {
+                        SettingsSection(title = stringResource(R.string.section_model_download), searchKey = "模型下载", content = {
+                            SettingsItem(
+                                icon = Icons.TwoTone.CloudDownload,
+                                title = "整句模型还没装好", searchKey = "整句模型还没装好",
+                                subtitle = notice,
+                                status = if (sentenceModel is com.kingzcheung.xime.model.SentenceModelGuarantee.Status.Downloading) "下载中" else "自动重试",
+                                statusTone = SettingsStatusTone.WARNING,
+                                onClick = { onNavigateToRoute(SettingsRoutes.ModelLocal) }
+                            )
+                        })
+                    }
+                }
+                if (waitingModelBytes > 0) item {
                     SettingsSection(title = stringResource(R.string.section_model_download), searchKey = "模型下载", content = {
                         SettingsItem(
                             icon = Icons.TwoTone.CloudDownload,
-                            title = "整句模型还没装好", searchKey = "整句模型还没装好",
-                            subtitle = notice,
-                            status = if (sentenceModel is com.kingzcheung.xime.model.SentenceModelGuarantee.Status.Downloading) "下载中" else "自动重试",
+                            title = stringResource(R.string.item_wait_wifi_title), searchKey = "等连上 Wi-Fi 再下载模型",
+                            subtitle = stringResource(R.string.item_wait_wifi_summary, formatModelMegabytes(waitingModelBytes)),
+                            status = stringResource(R.string.status_wait_wifi),
                             statusTone = SettingsStatusTone.WARNING,
-                            // 点进模型管理看进度，也可以在那里改下完整或精简（下好替换小模型）。
-                            onClick = { onNavigateToRoute(SettingsRoutes.ModelLocal) }
+                            onClick = { com.kingzcheung.xime.model.DefaultModelInstaller.allowMeteredDownload(context) }
                         )
                     })
                 }
-            }
-            if (waitingModelBytes > 0) item {
-                SettingsSection(title = stringResource(R.string.section_model_download), searchKey = "模型下载", content = {
-                    SettingsItem(
-                        icon = Icons.TwoTone.CloudDownload,
-                        title = stringResource(R.string.item_wait_wifi_title), searchKey = "等连上 Wi-Fi 再下载模型",
-                        subtitle = stringResource(R.string.item_wait_wifi_summary, formatModelMegabytes(waitingModelBytes)),
-                        status = stringResource(R.string.status_wait_wifi),
-                        statusTone = SettingsStatusTone.WARNING,
-                        onClick = { com.kingzcheung.xime.model.DefaultModelInstaller.allowMeteredDownload(context) }
-                    )
-                })
             }
             if (searchQuery.isNotBlank()) item {
                 SettingsSearchResults(searchQuery) { entry ->

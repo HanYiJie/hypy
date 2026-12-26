@@ -113,6 +113,11 @@ object DefaultModelInstaller {
             }
             return
         }
+        // 纯离线：只装安装包内置模型，不注册网络回调、不自动更新、不联网下载。
+        if (OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            waiting.value = 0L
+            return
+        }
         if (observingNetwork.compareAndSet(false, true)) {
             runCatching { app.getSystemService(ConnectivityManager::class.java)
                 .registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {

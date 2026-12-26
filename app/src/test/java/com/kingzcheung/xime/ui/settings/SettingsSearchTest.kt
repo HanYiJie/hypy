@@ -18,11 +18,9 @@ class SettingsSearchTest {
         assertTrue(titles("打字统计 恢复").contains("从备份恢复"))
     }
 
-    @Test fun portableSearchLeadsToTheJsonSection() {
-        for (q in listOf("跨端", "JSON", "选词记忆")) {
-            val entry = searchSettings(q).first { it.title == "跨端备份（JSON）" }
-            assertEquals(SettingsRoutes.Backup, entry.target)
-            assertEquals(entry.title, entry.anchor)
+    @Test fun portableJsonSectionIsHiddenFromSearch() {
+        for (q in listOf("跨端", "跨端备份", "JSON 备份")) {
+            assertFalse(q, titles(q).any { it.contains("跨端备份") })
         }
     }
 

@@ -12,8 +12,10 @@ object LanguagePreferences {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val stored = prefs.getStringSet(KEY, null)
         // Imported profiles without language metadata remain usable, without pretending to be Chinese.
-        return (if (stored == null) setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH)
+        val raw = (if (stored == null) setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH)
         else InputLanguage.entries.filterTo(mutableSetOf()) { it.id in stored } + InputLanguage.ENGLISH) + InputLanguage.UNSPECIFIED
+        // 纯离线只认 supported（中英）：旧偏好里的日语/字母外语不再启用。
+        return raw.filterTo(mutableSetOf()) { it == InputLanguage.UNSPECIFIED || it in InputLanguage.supported }
     }
     /**
      * 语言列表里开着日语。没开时日语专用的设置项（日语语音、假名方向提示、长音键、布局管理的日语）都不显示，
@@ -57,19 +59,12 @@ object LanguagePreferences {
     /** English always remains available; language switches never delete dictionaries. */
     fun save(context: Context, language: InputLanguage, enabled: Boolean) {
         require(language != InputLanguage.ENGLISH && language != InputLanguage.UNSPECIFIED)
-        if (enabled && LangPack.needsPack(language) && !LangPack.isReady(context, language)) {
-            val id = LangPack.packIdOf(language)
-            error("请先导入离线语言包 cyime-lang-$id-….zip（设置 › 语言与方案 › 导入语言包）")
-        }
         val before = this.enabled(context)
         val next = before.toMutableSet().apply { if (enabled) add(language) else remove(language) }
         if (enabled && language !in before) InputModes.moveLanguageLast(context, language)
         val schemasBefore = SchemaManager.getEnabledSchemas(context)
-        // Bundled languages bring their own schemas; others only show what is already installed.
-        val bundled = when (language) {
-            InputLanguage.JAPANESE -> JapaneseSchemas.ids
-            else -> LetterLanguage.of(language)?.let { listOf(it.schemaId) }
-        }
+        // Letter languages bring their own schemas; Chinese/English use the schema manager list.
+        val bundled = LetterLanguage.of(language)?.let { listOf(it.schemaId) }
         if (bundled != null) {
             val schemas = SchemaManager.getEnabledSchemas(context)
             SchemaManager.setEnabledSchemas(context, if (enabled) (schemas + bundled).distinct()
@@ -77,8 +72,6 @@ object LanguagePreferences {
         }
         // 字母外语：词表应已随语言包装好；此处只做本地补齐，不联网。
         if (enabled) LetterLanguage.of(language)?.let { com.kingzcheung.xime.association.WordCompletion.download(context, it) }
-        // 日语：只解包/挂载已导入的引擎，不下载。
-        if (enabled && language == InputLanguage.JAPANESE && !com.kingzcheung.xime.BuildConfig.ELDER) JapanesePack.request(context)
         // The English entry is virtual. Keep a real Rime schema as the engine fallback.
         val current = SettingsPreferences.getCurrentSchema(context)
         if (current == InputModes.ENGLISH || InputLanguage.forSchema(current) !in next) {

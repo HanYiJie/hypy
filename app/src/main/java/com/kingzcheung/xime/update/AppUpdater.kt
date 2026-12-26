@@ -58,10 +58,9 @@ object AppUpdater {
     private const val SPACE_MARGIN = 64L * 1024 * 1024
 
     /**
-     * 自用裁剪：尚无自行发布安装包，关闭应用内更新（不请求上游 CyIME / 魔搭）。
-     * 日后在 HanYiJie 仓库发版并配好 Releases 后再打开。
+     * 纯离线自用：关闭应用内更新（不请求远程目录 / 安装包）。
      */
-    val supported: Boolean get() = false
+    val supported: Boolean get() = !com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS
 
     /** 由 F-Droid 一类商店安装，见 [AppUpdateCatalog.isStoreInstaller]；进程启动时由 [init] 读一次。 */
     @Volatile
@@ -159,6 +158,7 @@ object AppUpdater {
      * 就再查另一边，取版本大的。两边都失败才算失败。
      */
     private fun fetchLatest(domestic: Boolean): AppRelease? {
+        if (!supported) return null
         var firstError: Exception? = null
         var best: Pair<AppRelease, Boolean>? = null
         for (fromModelScope in if (domestic) listOf(true, false) else listOf(false, true)) {
@@ -182,6 +182,7 @@ object AppUpdater {
     }
 
     private fun fetchFrom(fromModelScope: Boolean): AppRelease? {
+        if (!supported) return null
         val url = if (fromModelScope) AppUpdateCatalog.MODELSCOPE_RELEASES else AppUpdateCatalog.RELEASES_API
         if (url.isBlank()) return null
         val builder = Request.Builder().header("User-Agent", "HyPy/${BuildConfig.VERSION_NAME}").url(url)
@@ -207,6 +208,7 @@ object AppUpdater {
 
     /** 下载安装包；断了再点会接着上次的进度下。 */
     fun download(context: Context, release: AppRelease) {
+        if (!supported) return
         val asset = release.asset ?: return
         if (job?.isActive == true) return
         val app = context.applicationContext
@@ -276,6 +278,7 @@ object AppUpdater {
     }
 
     private suspend fun fetchApk(release: AppRelease, asset: AppReleaseAsset, url: String, partial: File) {
+        if (!supported) throw IOException("本版为纯离线，不支持下载更新")
         val offset = if (partial.isFile) partial.length() else 0L
         val builder = Request.Builder().url(url).header("User-Agent", "HyPy/${BuildConfig.VERSION_NAME}")
         if (offset > 0) builder.header("Range", "bytes=$offset-")

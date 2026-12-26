@@ -10,7 +10,6 @@ object SettingsRoutes {
     const val AuxCode = "aux_code"
     const val ChineseInput = "chinese_input"
     const val EnglishInput = "english_input"
-    const val JapaneseInput = "japanese_input"
     const val Market = "market"
     const val MarketPlugins = "market?tab=2"
     const val ModelLocal = "model_local"
@@ -29,6 +28,8 @@ object SettingsRoutes {
     const val SmartPrediction = "smart_prediction"
     const val About = "about"
     const val StorageSpace = "storage_space"
+    /** 上屏同步诊断（只读，无开关）。 */
+    const val CommitSync = "commit_sync"
     const val SetupGuide = "setup_guide"
     const val Privacy = "privacy"
     const val Licenses = "licenses"

@@ -80,6 +80,12 @@ object XimeIndexSource {
     /** 跟随索引跳转：根 → 子 → 逐方案（并行、部分失败容忍）。逐个镜像尝试直到获取到方案。 */
     suspend fun fetchSchemes(context: Context, appVersion: String): Result<SchemesFetch> =
         withContext(Dispatchers.IO) {
+            if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+                return@withContext Result.success(SchemesFetch(
+                    CuratedRimeSchemes.merge(emptyList()).map { XimeIndexParser.toItem(it, appVersion) },
+                    "纯离线（不拉远程索引）",
+                ))
+            }
             ensureConfigured(context)
             try {
                 // 遍历所有镜像（国内先魔搭、海外先 GitHub），第一个成功获取到方案的返回
@@ -124,7 +130,9 @@ object XimeIndexSource {
     }
 
     /** 从镜像基址获取文件内容，失败返回 null。 */
-    private fun fetchTextSingle(base: String, repoPath: String): String? {        return try {
+    private fun fetchTextSingle(base: String, repoPath: String): String? {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) return null
+        return try {
             client.newCall(Request.Builder().url(base + repoPath).build()).execute().use { resp ->
                 if (resp.isSuccessful) {
                     resp.body?.string()?.takeIf { it.isNotBlank() }
@@ -200,6 +208,7 @@ object XimeIndexSource {
 
     internal suspend fun remotePlugins(context: Context): Pair<String, PluginsDirectIndex>? =
         withContext(Dispatchers.IO) {
+            if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) return@withContext null
             for (base in StoreMirrors.orderedBases(context, KeysConfigHelper.loadXimeIndexConfig(context).baseUrls)) {
                 val text = fetchTextSingle(base, "plugins/index.yaml") ?: continue
                 val index = runCatching { XimeIndexParser.parsePluginsDirectIndex(text) }.getOrNull() ?: continue
@@ -210,6 +219,9 @@ object XimeIndexSource {
 
     internal suspend fun installMarketPlugin(context: Context, pluginId: String, version: PluginVersion) =
         withContext(Dispatchers.IO) {
+            if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+                throw java.io.IOException("纯离线不支持从商店下载插件")
+            }
             val tmp = File.createTempFile("market-", ".xipk", context.cacheDir)
             val firstInstall = PluginManager.getAllInstallPlugins().none { it.id == pluginId }
             try {
@@ -305,6 +317,9 @@ object XimeIndexSource {
         version: String? = null,
         onDownloadProgress: (Long, Long) -> Unit = { _, _ -> },
     ): InstallResult = withContext(Dispatchers.IO) {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) {
+            return@withContext InstallResult(false, failureReason = "纯离线不支持联网下载方案")
+        }
         val v = if (version != null) {
             scheme.versions.firstOrNull { it.version == version }
         } else {

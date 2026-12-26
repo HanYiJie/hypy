@@ -4,12 +4,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.RadioButton
-import androidx.compose.ui.semantics.Role
-import com.kingzcheung.xime.model.DownloadRegion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,18 +12,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.twotone.Update
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -82,7 +75,6 @@ fun ModelLocalContent(
 
     var pendingDelete by remember { mutableStateOf<ModelItemState?>(null) }
     var pendingUnknownDelete by remember { mutableStateOf<ModelItemState?>(null) }
-    var autoUpdate by remember { mutableStateOf(com.kingzcheung.xime.model.ModelAutoUpdater.isEnabled(context)) }
 
     pendingDelete?.let { model ->
         ModelDeleteDialog(
@@ -119,7 +111,7 @@ fun ModelLocalContent(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { viewModel.refresh() }) {
+                    IconButton(onClick = { viewModel.refreshDownloadedState() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "刷新")
                     }
                 },
@@ -151,7 +143,7 @@ fun ModelLocalContent(
                     if (builtinOcr) BuiltinOcrModelRow()
                     localModels.forEachIndexed { index, item ->
                         if (builtinOcr || index > 0) ModelRowDivider()
-                        ModelLocalRow(item = item, autoUpdate = autoUpdate, onDelete = { pendingDelete = item })
+                        ModelLocalRow(item = item, onDelete = { pendingDelete = item })
                     }
                     unknownItems.forEachIndexed { index, item ->
                         if (builtinOcr || localModels.isNotEmpty() || index > 0) ModelRowDivider()
@@ -162,29 +154,8 @@ fun ModelLocalContent(
                         ModelSectionNote("正在检查已下载的模型…")
                     }
                     ModelRowDivider()
-                    ModelSectionNote("模型在手机上运行，会耗电、发热。")
+                    ModelSectionNote("纯离线：模型来自安装包或本地导入，不会联网更新或下载。")
                 }
-            }
-            item(key = "model-auto-update") {
-                SettingsSection(title = "自动更新") {
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.Update,
-                        title = "自动更新模型",
-                        subtitle = "有新版本时连着 Wi-Fi 自动更新",
-                        checked = autoUpdate,
-                        onCheckedChange = { enabled ->
-                            autoUpdate = enabled
-                            com.kingzcheung.xime.model.ModelAutoUpdater.setEnabled(context, enabled)
-                        },
-                    )
-                }
-            }
-            item(key = "model-source") {
-                DownloadRegionSection(
-                    region = uiState.downloadRegion,
-                    detectedChina = uiState.detectedChina,
-                    onRegion = viewModel::setDownloadRegion,
-                )
             }
             item(key = "model-import") {
                 ModelImportSection(
@@ -266,40 +237,7 @@ internal fun modelDeleteNote(context: android.content.Context, modelId: String):
         .firstOrNull { it.wordsModel == modelId } ?: return null
     if (letters.language !in com.kingzcheung.xime.settings.LanguagePreferences.enabled(context)) return null
     val name = letters.language.displayName
-    return "${name}还开着，打${name}时会重新下载。"
-}
-
-/** 下载线路：网络慢或无法访问时换线路。 */
-@Composable
-private fun DownloadRegionSection(
-    region: DownloadRegion,
-    detectedChina: Boolean,
-    onRegion: (DownloadRegion) -> Unit,
-) {
-    SettingsSection(title = "下载线路") {
-        Column(Modifier.selectableGroup().testTag("model-source")) {
-            DownloadRegion.entries.forEachIndexed { index, option ->
-                if (index > 0) ModelRowDivider()
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                    .testTag("model-source:${option.name}")
-                    .selectable(region == option, role = Role.RadioButton) { onRegion(option) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (option == DownloadRegion.AUTO)
-                            "${option.label}(当前：${if (detectedChina) "中国大陆" else "海外"})" else option.label,
-                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Text(option.description, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    RadioButton(selected = region == option, onClick = null)
-                }
-            }
-            ModelRowDivider()
-            ModelSectionNote("下载失败会自动换线路。")
-        }
-    }
+    return "${name}还开着；本版不自动联网下载，请自行导入语言包。"
 }
 
 /** 从本机导入：把自己下好的文件导进来。 */
@@ -346,13 +284,8 @@ private fun BuiltinOcrModelRow() {
 @Composable
 private fun ModelLocalRow(
     item: ModelItemState,
-    autoUpdate: Boolean,
     onDelete: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val updateNote = remember(item.model.id, item.installedVersion, autoUpdate) {
-        com.kingzcheung.xime.model.ModelAutoUpdater.updateNote(context, item.model, item.installedVersion)
-    }
     val keeps = com.kingzcheung.xime.model.SentenceModelGuarantee.keepsTier(item.model.id)
     val detail = buildString {
         item.installedVersion?.let { append("版本 $it") }
@@ -360,8 +293,7 @@ private fun ModelLocalRow(
             if (isNotEmpty()) append(" · ")
             append(modelFormatSize(item.diskSize))
         }
-        updateNote?.let { append(" · $it") }
-        if (keeps) append(" · 必须留一档，可下载别的档替换")
+        if (keeps) append(" · 必须留一档")
     }
     ModelRow(
         name = item.model.name,

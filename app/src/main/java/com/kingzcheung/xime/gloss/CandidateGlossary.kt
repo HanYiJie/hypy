@@ -116,6 +116,7 @@ object CandidateGlossary {
 
     /** 用户已选释义、装的是旧版词典：后台换成新版（只下载一次），下完删掉旧文件并重新加载。 */
     private fun upgradeFromLegacy(context: Context) {
+        if (com.kingzcheung.xime.model.OfflineEdition.BLOCK_NETWORK_DOWNLOADS) return
         val dir = ModelStorage.getModelDir(context, MODEL_ID)
         val legacy = LEGACY_FILE_NAMES.map { File(dir, it) }.filter { it.isFile }
         if (legacy.isEmpty() || !upgradeStarted.compareAndSet(false, true)) return

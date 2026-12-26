@@ -341,13 +341,6 @@ class MainActivity : ComponentActivity() {
                         ).show()
                     }
                 }
-                is ImportManager.ImportResult.LangPack -> {
-                    launch(Dispatchers.Main) {
-                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(
-                            this@MainActivity, result.message, Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
                 is ImportManager.ImportResult.Failed -> {
                     launch(Dispatchers.Main) {
                         com.kingzcheung.xime.ui.i18n.UiToast.makeText(this@MainActivity, "导入失败：${result.reason}", Toast.LENGTH_LONG).show()

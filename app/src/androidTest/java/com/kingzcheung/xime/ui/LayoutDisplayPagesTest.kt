@@ -16,8 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** 「键盘布局」页：各布局入口、自定义布局、按键符号、分体键盘、数字框。候选词、按键与手势从首页直接进入，返回回首页。
- *  14 键、九键、假名提示和拂动圆盘合在「九键与 14 键」一页。 */
+/** 「键盘布局」页：各布局入口、自定义布局、按键符号、键宽、数字框。候选词、按键与手势从首页直接进入，返回回首页。
+ *  14 键、九键、假名提示和拂动圆盘合在「九键与 14 键」一页。分体键盘自用裁剪已下线。 */
 class LayoutDisplayPagesTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
@@ -27,13 +27,14 @@ class LayoutDisplayPagesTest {
         return rule.onNode(matcher).performScrollTo()
     }
 
-    @Test fun layoutIndexHoldsLayoutsSymbolsSplitAndNumberKeyboard() {
+    @Test fun layoutIndexHoldsLayoutsSymbolsWidthAndNumberKeyboard() {
         rule.setContent { MaterialTheme { LayoutDisplaySettingsContent(onBack = {}) } }
         rule.onNodeWithText("键盘布局").assertExists()
         rule.onNodeWithText("九键与 14 键").assertExists()
         scrollTo(hasText("布局管理")).assertIsDisplayed()
         scrollTo(hasText("自定义按键")).assertIsDisplayed()
-        scrollTo(hasText("分体键盘")).assertIsDisplayed()
+        scrollTo(hasText("加宽按键")).assertIsDisplayed()
+        rule.onNodeWithText("分体键盘").assertDoesNotExist()
         scrollTo(hasText("数字框自动数字键盘")).assertIsDisplayed()
         save("index")
     }

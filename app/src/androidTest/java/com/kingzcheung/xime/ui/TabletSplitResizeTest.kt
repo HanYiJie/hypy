@@ -129,48 +129,22 @@ class TabletSplitResizeTest {
         rule.onNodeWithTag("split-keyboard", useUnmergedTree = true).assertDoesNotExist()
     }
 
-    @Test fun narrowResizeControlsToggleSplitImmediatelyWithoutClosingOrOverlap() {
-        var closes = 0
+    @Test fun narrowResizeControlsHideRetiredSplitButton() {
+        // 自用裁剪：分体入口已下线；调节面板不再出现分体按钮，偏好恒为关。
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.3f)) {
                 MaterialTheme {
                     KeyboardResizeOverlay(180, 240, 0, false, onHeightChange = {}, onBottomPaddingChange = {},
-                        onOpacityChange = {}, onReset = {}, onConfirm = { _, _, _, _ -> closes++ }, onCancel = {},
+                        onOpacityChange = {}, onReset = {}, onConfirm = { _, _, _, _ -> }, onCancel = {},
                         modifier = Modifier.size(280.dp, 180.dp).testTag("resize-test-root"),
-                        onSplitKeyboardChange = { SettingsPreferences.setSplitKeyboardEnabled(context, it) })
+                        onSplitKeyboardChange = null)
                 }
             }
         }
-        rule.onNodeWithTag("keyboard-resize-split-button", useUnmergedTree = true).performClick()
-        rule.runOnIdle { assertTrue(SettingsPreferences.isSplitKeyboardEnabled(context)); assertEquals(0, closes) }
-        rule.onNodeWithTag("keyboard-resize-split-button", useUnmergedTree = true).assertIsSelected()
-        save("resize-narrow-split-controls", "resize-test-root")
-        val root = rule.onNodeWithTag("resize-test-root", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val floating = rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val split = rule.onNodeWithTag("keyboard-resize-split-button", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val panel = rule.onNodeWithTag("keyboard-resize-opacity-panel", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        rule.onNodeWithTag("keyboard-resize-height-handle").assertDoesNotExist()
-        rule.onNodeWithTag("keyboard-resize-position-handle").assertDoesNotExist()
-        assertTrue(panel.top >= root.top + 24f)
-        assertTrue(panel.bottom <= floating.top)
-        assertTrue(floating.bottom < split.top)
-        assertTrue(split.bottom <= root.bottom)
-        for (label in listOf("分体", "悬浮", "0%")) {
-            val layout = textLayout(label)
-            val details = "$label: size=${layout.size}, paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height}, " +
-                "width=${layout.didOverflowWidth}, height=${layout.didOverflowHeight}, lines=${layout.lineCount}, " +
-                "exceededLines=${layout.multiParagraph.didExceedMaxLines}, lineEnd=${layout.getLineEnd(0)}, " +
-                "fontScale=${layout.layoutInput.density.fontScale}, constraints=${layout.layoutInput.constraints}, style=${layout.layoutInput.style}"
-            assertFalse(details, layout.hasVisualOverflow)
-            assertEquals(details, label.length, layout.getLineEnd(0))
-            if (label.length == 2) {
-                val twoEmsPx = with(layout.layoutInput.density) { layout.layoutInput.style.fontSize.toPx() } * 2f
-                assertTrue("Two glyphs need $twoEmsPx px; $details", layout.layoutInput.constraints.maxWidth >= twoEmsPx)
-            }
-        }
-        save("resize-narrow-split-controls", "resize-test-root")
-        rule.onNodeWithTag("keyboard-resize-split-button", useUnmergedTree = true).performClick()
+        rule.onNodeWithTag("keyboard-resize-split-button", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("分体键盘").assertDoesNotExist()
         rule.runOnIdle { assertFalse(SettingsPreferences.isSplitKeyboardEnabled(context)) }
+        rule.onNodeWithTag("keyboard-resize-floating-button", useUnmergedTree = true).assertExists()
     }
 
     @Test fun fixedResizeUsesExplicitHandlesAndUpdatesBeforeRelease() {

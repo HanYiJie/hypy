@@ -27,3 +27,4 @@ dependencyResolutionManagement {
 rootProject.name = "HyPy"
 include(":app")
 include(":plugin-core")
+include(":commitsync-viewer")
